@@ -127,7 +127,7 @@ class Shop {
       }
       else { const straight = !c.s.bent && !c.s.kept && !this.p.asIs, dx = straight ? (this.x0 + 150 - Math.min(...this.sub(c.s.s0, c.s.s1).map(v => v[0] + this.x0))) * so : 0; pts = this.sub(c.s.s0, c.s.s1).map(v => [v[0] + this.x0 + gap[0] + dx, -v[1] + z + gap[1]]); }
       this.tube(T3(pts), this.colour(c));
-      if ((step.k === 'done' || step.k === 'sort') && so > .9 && (step.k === 'sort' || end > .95) && this.pc.findIndex(d => d.s.use === c.s.use && Math.abs(d.s.len - c.s.len) < 1 && label(this.p, d.s) === label(this.p, c.s)) === i) { const mid = pts[Math.floor(pts.length / 2)], a = pts[0], xm = pts.length === 2 ? (a[0] + mid[0]) / 2 : mid[0]; labs.push([xm * M, .1, mid[1] * M, (c.s.use ? label(this.p, c.s) : reusable(c.s) ? 'Reusable offcut' : 'Scrap') + ', ' + Math.round(c.s.len).toLocaleString('en') + ' mm']); }
+      if ((step.k === 'done' || step.k === 'sort') && so > .9 && (step.k === 'sort' || end > .95) && this.pc.findIndex(d => d.s.use === c.s.use && Math.abs(d.s.len - c.s.len) < 1 && label(this.p, d.s) === label(this.p, c.s)) === i) { const mid = pts[Math.floor(pts.length / 2)], a = pts[0], xm = pts.length === 2 ? (a[0] + mid[0]) / 2 : mid[0]; labs.push([xm * M, .1, mid[1] * M, (c.s.use ? label(this.p, c.s) : marked(this.p, c.s) ? 'Reusable scrap' : 'Scrap') + ', ' + Math.round(c.s.len).toLocaleString('en') + ' mm']); }
     });
     // tools
     const cut = step.k === 'cut'; this.saw.visible = cut;
@@ -147,7 +147,7 @@ class Shop {
     if (this.follow) { const a = this.shot(k - 1), b = this.shot(k), f = k ? e(u / .25) : 1, v = a.map((x, i) => x + (b[i] - x) * f), d = v[2]; this.orb.target.set(v[0], 0, v[1]); this.cam.position.set(v[0] + d * .07, d * .62, v[1] + d * .77); this.cam.lookAt(this.orb.target); }
     this.r.render(this.sc, this.cam); this.label(labs);
   }
-  colour(c) { return c.s.use ? this.mat.use : reusable(c.s) ? this.mat.ret : this.mat.scr; }
+  colour(c) { return c.s.use ? this.mat.use : marked(this.p, c.s) ? this.mat.ret : this.mat.scr; }
   label(list) {
     while (this.labs.length < list.length) { const d = document.createElement('div'); d.className = 'lab'; this.el.append(d); this.labs.push(d); }
     const w = this.el.clientWidth, h = this.el.clientHeight, put = [];

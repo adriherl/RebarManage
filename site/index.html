@@ -15,7 +15,7 @@
   <div class="wrap bar">
     <div class="name">Rebar Management<span id="pName"></span></div>
     <nav aria-label="Sections" id="nav" hidden>
-      <a href="#flow">Material flow</a><a href="#unused">Not used yet</a><a href="#reuse">Reusable waste</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
+      <a href="#flow">Material flow</a><a href="#unused">Not used yet</a><a href="#scrap">Scrap</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
     </nav>
     <p id="sync" role="status"></p>
   </div>
@@ -26,13 +26,13 @@
 <main id="main" hidden>
 <section id="v-flow" class="wrap view">
   <div class="head"><h1>Material flow</h1>
-    <div class="acts"><button id="undo" disabled>Undo</button><button id="addStock">Add surplus</button><button id="addUse">Add utilization</button><button id="retAll">Return reusable offcuts</button></div></div>
+    <div class="acts"><button id="undo" disabled>Undo</button><button id="addStock">Add surplus</button><button id="addUse">Add utilization</button></div></div>
   <div class="ups">
     <div class="drop" data-as="surplus"><b>1. Surplus</b><span>Drop the order sheet of the bars you already have (Excel or PDF bar list).</span><button data-pick="surplus" class="pri">Upload surplus</button></div>
     <div class="drop" data-as="needed"><b>2. Future rebar plan</b><span>Drop the bars you will need next: an order sheet in Excel, or a shop drawing PDF with its bar list.</span><button data-pick="needed" class="pri">Upload future plan</button></div>
   </div>
   <input id="inFiles" type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,image/*" hidden>
-  <p class="note"><label class="inl"><input id="auto" type="checkbox" checked> Match automatically after every upload, and send reusable offcuts back into surplus</label></p>
+  <p class="note"><label class="inl"><input id="auto" type="checkbox" checked> Match automatically after every upload</label></p>
   <p id="busy" role="status" hidden></p><ul id="log"></ul><div id="undef"></div>
   <div id="balance"></div>
   <div class="tools">
@@ -43,7 +43,7 @@
   <div class="cols heads">
     <div><h2><i class="k u0"></i>Surplus</h2><label class="inl">From <select id="fFrom"></select></label></div>
     <div><h2><i class="k u1"></i>Utilized</h2><label class="inl">To <select id="fTo"></select></label></div>
-    <div><h2><i class="k u3"></i>Waste</h2><label class="inl">Show <select id="fWaste"><option value="">All offcuts</option><option value="r">Reusable, not returned</option><option value="s">Scrap</option></select></label></div>
+    <div><h2><i class="k u3"></i>Scrap</h2><label class="inl">Show <select id="fWaste"><option value="">All scrap</option><option value="r">Marked reusable</option><option value="s">Not marked</option></select></label></div>
   </div>
   <div class="cols thead" aria-hidden="true"><div class="th"></div><div class="th"></div><div class="th"></div></div>
   <p class="note">Click a shape to change it. A length marked ~ is estimated until you set the shape.</p>
@@ -65,15 +65,18 @@
   <div class="scroll"><table id="nT"></table></div><p id="nNone" class="empty"></p>
 </section>
 
-<section id="v-reuse" class="wrap view" hidden>
-  <div class="head"><h1>Reusable waste</h1></div>
-  <p class="lead" id="rNote"></p>
+<section id="v-scrap" class="wrap view" hidden>
+  <div class="head"><h1>Scrap</h1><div class="acts"><button id="undo3">Undo</button></div></div>
+  <p class="lead">Everything left over from cutting, with its shape. Bars that are planned but not cut yet are included. Tick what is reusable: it goes back into surplus and is matched to the plan. The rest stays scrap.</p>
   <div id="rSum" class="sums"></div>
   <div class="tools">
-    <label>Show<select id="rShow"><option value="free">Available now</option><option value="used">Already reused</option><option value="">All</option></select></label>
+    <label>Show<select id="rShow"><option value="">All scrap</option><option value="yes">Marked reusable</option><option value="no">Not marked</option><option value="used">Used again</option></select></label>
     <label>Diameter<select id="rDia"><option value="">All</option></select></label>
-    <label>Minimum length, mm<input id="rMin" type="number" min="0" step="100"></label>
+    <label>Shape<select id="rShp"><option value="">All</option><option value="s">Straight</option><option value="b">Bent</option></select></label>
+    <label>Minimum straight length, mm<input id="rMin" type="number" min="0" step="100"></label>
+    <label>Order by<select id="rSort"><option value="l">Length, longest first</option><option value="w">Weight, largest first</option><option value="d">Diameter</option></select></label>
   </div>
+  <p class="acts bulk"><button id="rAll">Mark all shown as reusable</button><button id="rNo">Unmark all shown</button></p>
   <div class="scroll"><table id="rT"></table></div><p id="rNone" class="empty"></p>
 </section>
 
@@ -120,7 +123,7 @@
     <div><h2>Utilized weight by shop drawing</h2><div id="cEl"></div></div>
   </div>
   <div class="two">
-    <div><h2>Offcuts by length</h2><div id="cBand"></div></div>
+    <div><h2>Scrap by length</h2><div id="cBand"></div></div>
     <div><h2>How the bars are reused</h2><div id="cOp"></div></div>
   </div>
   <div class="two">
@@ -131,7 +134,7 @@
   <div class="tools">
     <label>Steel price, Rp per kg<input id="price" type="number" min="0" step="50"></label>
     <label>Scrap price, Rp per kg<input id="scrapP" type="number" min="0" step="50"></label>
-    <label>Shortest reusable offcut, mm<input id="minR" type="number" min="100" step="50"></label>
+    <label>Cut off the bent end when this much straight bar is left, mm<input id="minR" type="number" min="100" step="50"></label>
   </div>
 </section>
 

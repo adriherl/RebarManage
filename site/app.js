@@ -6,32 +6,32 @@ let shown = 12, open = new Set(), cur = null, shop = null, selD = null, files = 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 function toast(t, ms = 5000) { $('toast').textContent = t; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').textContent = '', ms); }
-function commit(fn, msg) { change(() => { fn(); if (S.auto) run(); }); render(); if (msg) toast(msg); }
+function commit(fn, msg) { change(() => { fn(); if (S.auto) run(); else returnMarked(); }); render(); if (msg) toast(msg); }
 
 /* ---------- material flow ---------- */
 document.querySelectorAll('.th').forEach(t => t.innerHTML = '<span class="ln">Length, mm</span>' + [['Shape', 'c', 1], ['Dia', 'c', 2], ['a', '', 3], ['b', '', 4], ['c', '', 5], ['Total', '', 6], ['Pcs', '', 7], ['Weight', '', 8]].map(([x, c, i]) => `<span class="${c}" style="grid-column:${i};grid-row:2">${x}</span>`).join(''));
 
-function row({shape, dims, dia, len, qty, head, about, edit}) {
+function row({shape, angs, dims, dia, len, qty, head, about, edit}) {
   const n = (v, l, c = '') => `<span class="n ${c}" data-l="${l}">${v}</span>`;
   const more = dims.length > 3 ? `<span class="x">${dims.slice(3).map((v, i) => LET[i + 3] + ' ' + mm(v)).join(', ')}</span>` : '';
   const c = i => dims[i] ? (about && i !== 1 ? '~' : '') + mm(dims[i]) : '';
-  return `<div class="r">${edit ? `<button class="gb" data-shape="${edit}" aria-label="Change shape" data-tip="Change shape">${glyph(shape, dims)}</button>` : glyph(shape, dims)}<span class="t">${head}</span>${n(dia, 'Dia')}${n(c(0), 'a')}${n(c(1), 'b')}${n(c(2), 'c')}${n(mm(len), 'Total', 'w')}${n(mm(qty), 'Pcs')}${n(wt(kg(dia, len, qty)), 'Weight', 'w')}${more}</div>`;
+  return `<div class="r">${edit ? `<button class="gb" data-shape="${edit}" aria-label="Change shape" data-tip="Change shape">${glyph(shape, dims)}</button>` : glyph(shape, dims, angs)}<span class="t">${head}</span>${n(dia, 'Dia')}${n(c(0), 'a')}${n(c(1), 'b')}${n(c(2), 'c')}${n(mm(len), 'Total', 'w')}${n(mm(qty), 'Pcs')}${n(wt(kg(dia, len, qty)), 'Weight', 'w')}${more}</div>`;
 }
 function wasteRow(p, w, st, live = true) {
-  const back = live && isBack(p, w), re = back || reusable(w);
-  const head = `<span class="tag"><i class="${re ? 'u2' : 'u3'}"></i>${back ? 'Returned to surplus' : re ? 'Reusable offcut' : w.bent ? 'Scrap, bent end' : 'Scrap'}</span>` + (re && !back && live ? `<button class="sm" data-ret="${p.id}">Return to surplus</button>` : '');
-  return row({shape: shapeOf(w.dims), dims: w.dims.map(Math.round), dia: st.dia, len: w.len, qty: p.bars, head});
+  const re = marked(p, w), used = live && backOf(p, w) && usedBars(backOf(p, w).id);
+  const head = `<span class="tag"><i class="${re ? 'u2' : 'u3'}"></i>${used ? 'Scrap, used again' : re ? 'Scrap, reusable' : w.bent ? 'Scrap, bent end' : 'Scrap'}</span>` + (live && !used ? `<button class="sm" data-mark="${esc(scrapKey(p, w))}">${re ? 'Not reusable' : 'Mark reusable'}</button>` : '');
+  return row({shape: scrapShape(w), angs: w.angs, dims: cutDims(w), dia: st.dia, len: w.len, qty: p.bars, head});
 }
 function flow() {
-  const T = totals(), seg = [['u1', 'Utilized', T.use - T.again], ['u2', 'Reusable offcut, not returned', T.ret], ['u3', 'Scrap', T.scr], ['u4', 'Not used yet', T.idle]];
-  $('balance').innerHTML = `<div class="stackb"${T.sur ? '' : ' hidden'}>${seg.map(s => `<i class="${s[0]}" style="flex:${Math.max(s[2], 1)} 1 0" data-tip="${s[1]}: ${ton(s[2])}"></i>`).join('')}</div><div class="keys"><div><b>${ton(T.sur)}</b>Surplus received</div>${[['u1', 'Utilized', T.use], ...seg.slice(1)].map(s => `<div><b>${ton(s[2])}</b><i class="k ${s[0]}"></i>${s[1]}</div>`).join('')}</div>`;
+  const T = totals(), seg = [['u1', 'Utilized', T.use], ['u3', 'Scrap', T.scr], ['u4', 'Not used yet', T.idle]];
+  $('balance').innerHTML = `<div class="stackb"${T.sur ? '' : ' hidden'}>${seg.map(s => `<i class="${s[0]}" style="flex:${Math.max(s[2], 1)} 1 0" data-tip="${s[1]}: ${ton(s[2])}"></i>`).join('')}</div><div class="keys"><div><b>${ton(T.sur)}</b>Surplus received</div>${seg.map(s => `<div><b>${ton(s[2])}</b><i class="k ${s[0]}"></i>${s[0] === 'u3' ? `<a href="#scrap">${s[1]}</a>` : s[1]}</div>`).join('')}</div>`;
   const keep = (id, list) => { const v = $(id).value; $(id).innerHTML = list.map(o => opt(o[0], o[1], String(o[0]) === v)).join(''); };
   keep('fFrom', [['', 'All sources'], ...[...new Set(S.stock.map(s => s.from))].map(x => [x, x])]);
   keep('fTo', [['', 'All shop drawings'], ...S.drawings.map(d => [d.title, (d.no ? d.no + ', ' : '') + d.title])]);
   keep('fDia', [['', 'All'], ...[...new Set(S.stock.map(s => s.dia))].sort((a, b) => a - b).map(d => [d, 'D' + d])]);
   const q = $('q').value.trim().toLowerCase(), from = $('fFrom').value, to = $('fTo').value, dia = $('fDia').value, fw = $('fWaste').value, sort = $('fSort').value;
   let G = S.stock.filter(s => (!from || s.from === from) && (!dia || s.dia == dia)).map(s => {
-    let ps = S.plan.filter(p => p.src === s.id && (!to || p.to.some(t => t[1] === to)) && (!fw || wastes(p).some(w => fw === 'r' ? reusable(w) && !p.ret : !reusable(w))));
+    let ps = S.plan.filter(p => p.src === s.id && (!to || p.to.some(t => t[1] === to)) && (!fw || wastes(p).some(w => (fw === 'r') === marked(p, w))));
     if (q && !s.code.toLowerCase().includes(q)) { ps = ps.filter(p => p.to.some(t => t[0].toLowerCase().includes(q))); if (!ps.length) return null; }
     if ((to || fw) && !ps.length) return null;
     return {s, ps, w: sum(ps.map(p => kg(s.dia, s.len, p.bars))), i: kg(s.dia, s.len, left(s))};
@@ -46,7 +46,7 @@ function flow() {
     return `<div class="grp"><div><div class="box st">${row({shape: s.shape, dims: s.dims, dia: s.dia, len: s.len, qty: s.qty, head, edit: s.parent ? '' : s.id})}<div class="meter" data-tip="${mm(s.qty - n)} of ${mm(s.qty)} bars used"><i style="width:${(1 - n / s.qty) * 100}%"></i></div></div></div><div class="pats">${pats + rest + idle}</div></div>`;
   }).join('') || `<p class="empty">${S.stock.length ? 'No bars match these filters.' : 'No surplus yet. Upload it in box 1.'}</p>`;
   $('more').hidden = G.length <= shown; $('more').textContent = `Show more (${G.length - Math.min(shown, G.length)} left)`;
-  const can = S.plan.filter(p => !p.ret && wastes(p).some(reusable)); $('retAll').hidden = S.auto; $('retAll').disabled = !can.length; needsView(); $('undo').disabled = !past.length;
+  needsView(); $('undo').disabled = !past.length;
 }
 /* ---------- workshop ---------- */
 function workshop() {
@@ -57,8 +57,8 @@ function workshop() {
   $('pSel').innerHTML = S.plan.map(x => opt(x.id, `${x.id}: ${stock(x.src).code} to ${[...new Set(x.to.map(t => t[0]))].join(', ')}`, x.id === cur)).join('');
   $('pSum').textContent = `${p.op}. ${mm(p.bars)} ${p.bars === 1 ? 'bar' : 'bars'} of ${st.code} (D${st.dia}, ${mm(L)} mm) for ${[...new Set(p.to.map(t => t[1]))].join(' and ')}.`;
   $('steps').innerHTML = q.steps.map((s, i) => `<li><button data-step="${i}"><b>${esc(s.h)}</b><span>${esc(s.x)}</span></button></li>`).join('');
-  $('cutBox').innerHTML = `<div class="cut">${q.sg.map(s => `<div class="${s.use ? 'u1' : reusable(s) ? 'w-r' : 'w-s'}" style="flex:${s.len} 1 0" data-tip="${esc(s.use ? label(p, s) : reusable(s) ? 'Reusable offcut' : s.bent ? 'Bent end, scrap' : 'Scrap')}: ${mm(s.len)} mm, ${kg(st.dia, s.len).toFixed(1)} kg">${s.len / L > .09 && (s.use || reusable(s)) ? mm(s.len) : ''}</div>`).join('')}</div>
-  <div class="scroll"><table><tr><th>Piece</th><th class="l">Result</th><th>From, mm</th><th>Cut at, mm</th><th>Length, mm</th><th>kg each</th><th>Total pcs</th><th>Total weight</th></tr>${q.sg.map((s, i) => `<tr><td>${i + 1}</td><td class="l">${s.use ? `<b>${esc(label(p, s))}</b>` : `<span class="tag"><i class="${reusable(s) ? 'u2' : 'u3'}"></i>${reusable(s) || isBack(p, s) ? (isBack(p, s) ? 'Returned to surplus' : 'Reusable offcut') : s.bent ? 'Bent end, scrap' : 'Scrap'}</span>`}</td><td>${mm(s.s0)}</td><td>${i < q.sg.length - 1 ? mm(s.s1) : 'end'}</td><td>${mm(s.len)}</td><td>${kg(st.dia, s.len).toFixed(2)}</td><td>${mm(p.bars)}</td><td>${wt(kg(st.dia, s.len, p.bars))}</td></tr>`).join('')}</table></div>
+  $('cutBox').innerHTML = `<div class="cut">${q.sg.map(s => `<div class="${s.use ? 'u1' : marked(p, s) ? 'w-r' : 'w-s'}" style="flex:${s.len} 1 0" data-tip="${esc(s.use ? label(p, s) : marked(p, s) ? 'Reusable scrap' : s.bent ? 'Bent end, scrap' : 'Scrap')}: ${mm(s.len)} mm, ${kg(st.dia, s.len).toFixed(1)} kg">${s.len / L > .09 ? mm(s.len) : ''}</div>`).join('')}</div>
+  <div class="scroll"><table><tr><th>Piece</th><th class="l">Result</th><th>From, mm</th><th>Cut at, mm</th><th>Length, mm</th><th>kg each</th><th>Total pcs</th><th>Total weight</th></tr>${q.sg.map((s, i) => `<tr><td>${i + 1}</td><td class="l">${s.use ? `<b>${esc(label(p, s))}</b>` : `<span class="tag"><i class="${marked(p, s) ? 'u2' : 'u3'}"></i>${marked(p, s) ? 'Reusable scrap' : s.bent ? 'Bent end, scrap' : 'Scrap'}</span>`}</td><td>${mm(s.s0)}</td><td>${i < q.sg.length - 1 ? mm(s.s1) : 'end'}</td><td>${mm(s.len)}</td><td>${kg(st.dia, s.len).toFixed(2)}</td><td>${mm(p.bars)}</td><td>${wt(kg(st.dia, s.len, p.bars))}</td></tr>`).join('')}</table></div>
   <div class="tools"><label>Bars completed, of ${p.bars}<input id="done" type="number" min="0" max="${p.bars}" value="${p.done || 0}"></label><label>&nbsp;<button id="rm">Remove from plan</button></label></div>`;
   $('bendH').hidden = $('bendBox').hidden = !q.groups.length;
   $('bendBox').innerHTML = q.groups.map((g, gi) => bendCard(g, gi, st)).join('');
@@ -69,7 +69,7 @@ function workshop() {
   if (!window.THREE) { $('glMsg').textContent = 'The 3D view could not load. The cutting layout and bending schedule below still apply.'; return; }
   try {
     if (!shop) { shop = new Shop($('gl')); $('glMsg').hidden = true; shop.onTick = tick; shop.onFollow = v => $('follow').setAttribute('aria-pressed', v); }
-    if (workshop.sig !== JSON.stringify([p, S.legs, S.minR])) { workshop.sig = JSON.stringify([p, S.legs, S.minR]); shop.load(p); shop.setFollow(true); shop.playing = !calm; }
+    if (workshop.sig !== JSON.stringify([p, S.legs, S.minR, S.good])) { workshop.sig = JSON.stringify([p, S.legs, S.minR, S.good]); shop.load(p); shop.setFollow(true); shop.playing = !calm; }
     $('seek').max = shop.N; shop.size(); tick();
   } catch (e) { console.error(e); $('glMsg').hidden = false; $('glMsg').textContent = 'This browser cannot show the 3D view. The cutting layout and bending schedule below still apply.'; }
 }
@@ -130,28 +130,39 @@ async function preview(d) {
 $('file').onchange = async e => { const f = e.target.files[0], id = $('file').dataset.id; e.target.value = ''; if (!f) return; selD = id; await intake([f], {el: S.drawings.find(d => d.id === id).title}); };
 $('addDrw').onclick = () => { ask(`<h2>Add shop drawing</h2><div class="f"><label class="wide">Title<input id="dT" required placeholder="e.g. Inner wall W2-3"></label><label class="wide">Number and revision<input id="dN"></label></div><div class="acts"><button value="no" formnovalidate>Cancel</button><button value="yes" class="pri">Add drawing</button></div>`, () => { const t = $('dT').value.trim(); if (!t) return false; if (S.drawings.some(d => d.title === t)) { toast('A drawing with that title already exists.'); return false; } const id = 'D' + Date.now(); commit(() => S.drawings.push({id, title: t, no: $('dN').value.trim(), file: ''})); selD = id; drawings(); }); };
 
-/* ---------- reusable waste ---------- */
-function reuse() {
-  const all = offcuts(), f = $('rShow').value, dia = $('rDia').value, min = +$('rMin').value || 0, w = (o, n) => kg(o.dia, o.len, n), keep = $('rDia').value;
-  $('rDia').innerHTML = opt('', 'All') + [...new Set(all.map(o => o.dia))].map(d => opt(d, 'D' + d, String(d) === keep)).join('');
-  const L = all.filter(o => (f === 'free' ? o.free > 0 : f === 'used' ? o.free < o.qty : true) && (!dia || o.dia == dia) && o.len >= min);
-  const n = sum(all.map(o => o.free)), used = sum(all.map(o => o.qty - o.free));
-  $('rSum').innerHTML = [[mm(n), `pieces available, ${wt(sum(all.map(o => w(o, o.free))))}`], [mm(used), `pieces already reused, ${wt(sum(all.map(o => w(o, o.qty - o.free))))}`]].map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join(''); $('rSum').hidden = !all.length;
-  $('rT').innerHTML = '<tr><th>Offcut from</th><th class="l">Shape</th><th>Dia</th><th>Length, mm</th><th>Available pcs</th><th>Available weight</th><th class="l">Already used for</th><th class="l">Next step</th></tr>' + L.map(o => {
-    const shape = o.back?.[0].shape || 'E', dims = o.back?.[0].dims || [o.len], uses = o.used.flatMap(p => p.to.map(t => `<span class="use">${glyph(t[4], legs(t[4], t[3], o.dia, t[0]).d)}<span>${mm(t[2])} pcs ${esc(t[0])}, ${esc(t[1])}</span></span>`));
-    return `<tr><td><b>${esc(o.src.code)}</b><br><span class="ok">${esc(o.src.from)}, ${mm(o.src.len)} mm bar</span></td><td class="l"><span class="use">${glyph(shape, dims)}<span>${esc(shape === 'E' ? 'Straight' : nameOf(shape) || shape)}</span></span></td><td>${o.dia}</td><td><b>${mm(o.len)}</b></td><td>${mm(o.free)} of ${mm(o.qty)}</td><td>${wt(w(o, o.free))}</td><td class="l">${uses.join('') || '<span class="ok">Not used yet</span>'}</td><td class="l"><span class="acts">${o.free ? o.back ? `<button class="sm" data-assign="${o.back.filter(b => left(b) > 0).map(b => b.id)}">Find a use</button>` : `<button class="sm" data-back="${o.src.id},${Math.round(o.len)}">Return to surplus</button>` : ''}<button class="sm" data-shop="${o.p.id}">See how it is cut</button></span></td></tr>`; }).join('');
-  $('rT').hidden = !L.length; $('rNone').hidden = !!L.length; $('rNone').textContent = all.length ? 'No offcuts match these filters.' : `No reusable offcuts yet. They appear here once surplus is matched to a plan and at least ${mm(S.minR)} mm of straight bar is left over.`;
-  $('rNote').textContent = `Straight offcuts of ${mm(S.minR)} mm or longer. You can change this limit on the Statistics page. Bars that are planned but not cut yet are included.`;
+/* ---------- scrap ---------- */
+let scrapL = []; // the rows shown now
+const straight = o => usable({dims: o.dims}).len;
+function scrap() {
+  const all = scraps(), f = $('rShow').value, dia = $('rDia').value, shp = $('rShp').value, min = +$('rMin').value || 0, sort = $('rSort').value, w = (o, n) => kg(o.dia, o.len, n), pcs = (L, k) => [(n => `${mm(n)} ${n === 1 ? 'piece' : 'pieces'}`)(sum(L.map(o => k(o)))), wt(sum(L.map(o => w(o, k(o)))))];
+  $('rDia').innerHTML = opt('', 'All') + [...new Set(all.map(o => o.dia))].sort((a, b) => a - b).map(d => opt(d, 'D' + d, String(d) === dia)).join('');
+  const L = scrapL = all.filter(o => (f === 'yes' ? o.good : f === 'no' ? !o.good : f === 'used' ? o.free < o.qty : true) && (!dia || o.dia == dia) && (!shp || (shp === 's') === (o.dims.length === 1)) && straight(o) >= min)
+    .sort((a, b) => sort === 'w' ? w(b, b.free) - w(a, a.free) : sort === 'd' ? a.dia - b.dia || b.len - a.len : straight(b) - straight(a));
+  const T = pcs(all, o => o.free), G = pcs(all.filter(o => o.good), o => o.free), U = pcs(all, o => o.qty - o.free);
+  $('rSum').innerHTML = [[T[1], `scrap in total, ${T[0]}`], [G[1], `of it marked reusable, ${G[0]}`], [U[1], `used again already, ${U[0]}`]].map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join(''); $('rSum').hidden = !all.length;
+  $('rT').innerHTML = '<tr><th class="l">Reusable</th><th class="l">Scrap from</th><th class="l">Shape</th><th>Dia</th><th>Length, mm</th><th>Pieces</th><th>Weight</th><th class="l">Used again for</th><th class="l">Next step</th></tr>' + L.map((o, i) => {
+    const uses = o.used.flatMap(p => p.to.map(t => `<span class="use">${glyph(t[4], legs(t[4], t[3], o.dia, t[0]).d)}<span>${mm(t[2])} pcs ${esc(t[0])}, ${esc(t[1])}</span></span>`)), bent = o.dims.length > 1, name = bent ? (nameOf(o.shape) || 'Bent').replace(/ \(.*\)$/, '') : 'Straight', free = o.back.filter(b => left(b) > 0);
+    return `<tr><td class="l"><label class="mk"><input type="checkbox" data-i="${i}"${o.good ? ' checked' : ''} aria-label="${esc(`${o.src.code}, ${mm(o.len)} mm, reusable`)}"></label></td><td class="l"><b>${esc(o.src.code)}</b><br><span class="ok">${esc(o.src.from)}, ${mm(o.src.len)} mm bar</span></td><td class="l"><span class="use">${glyph(o.shape, o.dims, o.w.angs)}<span>${esc(name)}</span></span></td><td>${o.dia}</td><td><b>${mm(o.len)}</b>${bent ? `<br><span class="ok">${mm(straight(o))} straight</span>` : ''}</td><td>${o.free < o.qty ? `${mm(o.free)} of ${mm(o.qty)}` : mm(o.qty)}</td><td>${wt(w(o, o.free))}</td><td class="l">${uses.join('') || '<span class="ok">Not used</span>'}</td><td class="l"><span class="acts">${free.length ? `<button class="sm" data-assign="${free.map(b => b.id)}">Find a use</button>` : ''}<button class="sm" data-shop="${o.p.id}">See how it is cut</button></span></td></tr>`; }).join('');
+  $('rT').hidden = !L.length; $('rNone').hidden = !!L.length; $('rNone').textContent = all.length ? 'No scrap matches these filters.' : 'No scrap yet. It appears here once surplus is matched to a plan.';
+  $('rAll').disabled = !L.some(o => !o.good); $('rNo').disabled = !L.some(o => o.good && o.free === o.qty); $('undo3').disabled = !past.length;
 }
-['rShow', 'rDia', 'rMin'].forEach(i => $(i).oninput = reuse);
+['rShow', 'rDia', 'rShp', 'rMin', 'rSort'].forEach(i => $(i).oninput = scrap);
+// Marked scrap goes into surplus and is matched to the open plan at once. Scrap that a pattern uses stays marked.
+function setMarks(L, on) {
+  const busy = on ? [] : L.filter(o => o.free < o.qty), go = L.filter(o => o.good !== on && !busy.includes(o)), n = sum(go.map(o => o.qty)), open = () => sum(S.needs.filter(x => !x.hold).map(openQty)), was = open();
+  if (go.length) commit(() => { markScrap(go.map(o => o.key), on); }); else render(); const got = was - open();
+  toast(busy.length ? `${busy.map(o => o.src.code).join(', ')}: the plan already uses this scrap. Remove that pattern first.` : on ? `${mm(n)} pieces marked reusable and added to surplus.${got > 0 ? ` ${mm(got)} pieces of the plan are now made from them.` : ''}` : `${mm(n)} pieces are scrap again.`);
+}
+$('rT').addEventListener('change', e => { const o = scrapL[e.target.dataset.i]; if (o) setMarks([o], e.target.checked); });
+$('rAll').onclick = () => setMarks(scrapL, true); $('rNo').onclick = () => setMarks(scrapL.filter(o => o.free === o.qty), false); $('undo3').onclick = () => $('undo').onclick();
 
 /* ---------- not used yet ---------- */
 function unused() {
-  const all = idleBars(), dia = $('nDia').value, src = $('nSrc').value, min = +$('nMin').value || 0, sort = $('nSort').value, off = offcuts().filter(o => o.free);
+  const all = idleBars(), dia = $('nDia').value, src = $('nSrc').value, min = +$('nMin').value || 0, sort = $('nSort').value, off = scraps().filter(o => o.good && o.free);
   $('nDia').innerHTML = opt('', 'All') + [...new Set(all.map(x => x.s.dia))].sort((a, b) => a - b).map(d => opt(d, 'D' + d, String(d) === dia)).join('');
   $('nSrc').innerHTML = opt('', 'All sources') + [...new Set(all.map(x => x.s.from))].map(f => opt(f, f, f === src)).join('');
   const L = all.filter(x => (!dia || x.s.dia == dia) && (!src || x.s.from === src) && x.len >= min).sort((a, b) => sort === 'l' ? b.len - a.len : sort === 'd' ? a.s.dia - b.s.dia || b.len - a.len : b.w - a.w);
-  $('nSum').innerHTML = `<div><b>${mm(sum(all.map(x => x.n)))}</b>surplus bars not used, ${wt(sum(all.map(x => x.w)))}</div><div><b>${mm(sum(off.map(o => o.free)))}</b>reusable offcuts not used, ${wt(sum(off.map(o => kg(o.dia, o.len, o.free))))}<br><a href="#reuse">See Reusable waste</a></div>`; $('nSum').hidden = !S.stock.length;
+  $('nSum').innerHTML = `<div><b>${mm(sum(all.map(x => x.n)))}</b>surplus bars not used, ${wt(sum(all.map(x => x.w)))}</div><div><b>${mm(sum(off.map(o => o.free)))}</b>pieces of scrap marked reusable, ${wt(sum(off.map(o => kg(o.dia, o.len, o.free))))}<br><a href="#scrap">See Scrap</a></div>`; $('nSum').hidden = !S.stock.length;
   $('nT').innerHTML = '<tr><th>Bar</th><th class="l">Shape</th><th>Dia</th><th>Length, mm</th><th>Not used pcs</th><th>Weight</th><th class="l">Why it has no use yet</th><th class="l">Next step</th></tr>' + L.map(({s, n, w, len, why}) => `<tr><td><b>${esc(s.code)}</b><br><span class="ok">${esc(s.from)}</span></td><td class="l">${glyph(s.shape, s.dims)}</td><td>${s.dia}</td><td><b>${mm(s.len)}</b>${s.dims.length > 1 ? `<br><span class="ok">${mm(len)} straight</span>` : ''}</td><td>${mm(n)} of ${mm(s.qty)}</td><td>${wt(w)}</td><td class="l">${esc(why)}</td><td class="l"><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
   $('nT').hidden = !L.length; $('nNone').hidden = !!L.length; $('nNone').textContent = all.length ? 'No bars match these filters.' : S.stock.length ? 'All surplus bars have a use.' : 'No surplus yet. Upload it on the Material flow page.';
 }
@@ -160,21 +171,21 @@ function unused() {
 /* ---------- statistics ---------- */
 function stats() {
   if (!S.stock.length) { $('stTitle').textContent = 'No surplus uploaded yet'; ['kpis', 'lg', 'cDia', 'cEl', 'cBand', 'cOp', 'cyc', 'idle'].forEach(i => $(i).innerHTML = ''); return; }
-  const T = totals(), first = T.use - T.again, C = [['use', 'u1', 'Utilized'], ['ret', 'u2', 'Reusable offcut'], ['scr', 'u3', 'Scrap'], ['idle', 'u4', 'Not used yet']];
-  $('stTitle').textContent = `${Math.round(first / T.sur * 100)}% of the surplus is used; ${ton(T.idle)} still needs a use`;
+  const T = totals(), C = [['use', 'u1', 'Utilized'], ['scr', 'u3', 'Scrap'], ['idle', 'u4', 'Not used yet']];
+  $('stTitle').textContent = `${Math.round(T.use / T.sur * 100)}% of the surplus is used; ${ton(T.idle)} still needs a use`;
   const rp = v => 'Rp ' + (Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + ' billion' : Math.round(v / 1e6).toLocaleString('en') + ' million');
-  $('kpis').innerHTML = [[ton(T.use), `utilized, from ${ton(T.sur)} received`], [(T.scr / (T.sur - T.idle || 1) * 100).toFixed(1) + '%', `scrap rate on bars cut or used, ${ton(T.scr)}`], [ton(T.ret), 'offcuts that can still return to surplus'], [rp(T.use * S.price), 'steel that need not be bought'], [rp(T.scr * (S.price - S.scrapP)), 'lost when scrap is sold'], [Math.round(T.done / (T.use || 1) * 100) + '%', `of the plan completed on site, ${ton(T.done)}`]].map(k => `<div><b>${k[0]}</b>${k[1]}</div>`).join('');
+  $('kpis').innerHTML = [[ton(T.use), `utilized, from ${ton(T.sur)} received`], [(T.scr / (T.sur - T.idle || 1) * 100).toFixed(1) + '%', `scrap rate on bars cut or used, ${ton(T.scr)}`], [ton(T.mark), 'of the scrap is marked reusable'], [rp(T.use * S.price), 'steel that need not be bought'], [rp((T.scr - T.mark) * (S.price - S.scrapP)), 'lost when the other scrap is sold'], [Math.round(T.done / (T.use || 1) * 100) + '%', `of the plan completed on site, ${ton(T.done)}`]].map(k => `<div><b>${k[0]}</b>${k[1]}</div>`).join('');
   $('lg').innerHTML = C.map(c => `<span><i class="k ${c[1]}"></i>${c[2]}</span>`).join('');
   const D = Object.entries(T.dia), mx = Math.max(...D.map(([, v]) => C.reduce((a, c) => a + v[c[0]], 0)));
   $('cDia').innerHTML = D.map(([d, v]) => { const t = C.reduce((a, c) => a + v[c[0]], 0); return `<div class="br"><span>D${d}</span><span class="b">${C.filter(c => v[c[0]] > 0).map(c => `<i class="${c[1]}" style="width:${v[c[0]] / mx * 100}%" data-tip="D${d}, ${c[2].toLowerCase()}: ${wt(v[c[0]])}"></i>`).join('')}</span><span>${ton(t)}</span></div>`; }).join('');
   const bars = (L, u = 'u1', f = ton) => { const m = Math.max(...L.map(x => x[1]), 1); return L.map(x => `<div class="br"><span>${esc(x[0])}</span><span class="b"><i class="${x[2] || u}" style="width:${x[1] / m * 100}%" data-tip="${esc(x[0])}: ${x[3] || f(x[1])}"></i></span><span>${f(x[1])}</span></div>`).join(''); };
   $('cEl').innerHTML = bars(Object.entries(T.el).sort((a, b) => b[1] - a[1]));
   $('cOp').innerHTML = bars(Object.entries(T.op).sort((a, b) => b[1] - a[1]));
-  const B = [[0, 500], [500, 1000], [1000, 2000], [2000, 4000], [4000, 1e9]].map(([a, b]) => { const v = {n: 0, ret: 0, scr: 0}; S.plan.forEach(p => wastes(p).forEach(w => { if (w.len >= a && w.len < b) { v.n += p.bars; v[reusable(w) ? 'ret' : 'scr'] += kg(stock(p.src).dia, w.len, p.bars); } })); return [b > 1e8 ? 'Over 4,000 mm' : a ? `${mm(a)} to ${mm(b)} mm` : 'Under 500 mm', v]; }), bm = Math.max(...B.map(([, v]) => v.ret + v.scr), 1);
-  $('cBand').innerHTML = `<div class="legend"><span><i class="k u2"></i>Reusable</span><span><i class="k u3"></i>Scrap, too short or bent</span></div>` + B.map(([l, v]) => `<div class="br"><span>${l}</span><span class="b">${[['ret', 'u2', 'reusable'], ['scr', 'u3', 'scrap']].filter(c => v[c[0]]).map(c => `<i class="${c[1]}" style="width:${v[c[0]] / bm * 100}%" data-tip="${l}: ${wt(v[c[0]])} ${c[2]}, ${mm(v.n)} pieces in this band"></i>`).join('')}</span><span>${v.n ? wt(v.ret + v.scr) : 'none'}</span></div>`).join('');
-  $('cyc').innerHTML = '<tr><th>Cycle</th><th>Surplus in</th><th>Utilized</th><th>Reusable offcut</th><th>Scrap</th><th>Not used</th></tr>' + Object.entries(T.cyc).map(([c, v]) => `<tr><td>${c === '1' ? '1, original surplus' : c + ', returned offcuts'}</td>${['sur', 'use', 'ret', 'scr', 'idle'].map(k => `<td>${wt(v[k])}</td>`).join('')}</tr>`).join('');
-  $('idle').innerHTML = '<tr><th>Bar</th><th>Dia</th><th>Length, mm</th><th>Bars</th><th>Weight</th><th></th></tr>' + S.stock.map(s => [s, left(s), kg(s.dia, s.len, left(s))]).filter(x => x[1] > 0).sort((a, b) => b[2] - a[2]).slice(0, 8).map(([s, n, w]) => `<tr><td>${esc(s.code)}</td><td>${s.dia}</td><td>${mm(s.len)}</td><td>${mm(n)}</td><td>${wt(w)}</td><td><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
-  for (const [i, k] of [['price', 'price'], ['scrapP', 'scrapP'], ['minR', 'minR']]) { $(i).value = S[k]; $(i).onchange = e => { const v = +e.target.value; if (v > 0) commit(() => { S[k] = v; if (k === 'minR') S.stock = S.stock.filter(s => { if (!s.parent || s.id === 'R1' || s.len >= v || usedBars(s.id)) return true; const p = S.plan.find(p => p.ret === s.id); if (p) delete p.ret; return false; }); }); }; }
+  const B = [[0, 500], [500, 1000], [1000, 2000], [2000, 4000], [4000, 1e9]].map(([a, b]) => { const v = {n: 0, ret: 0, scr: 0}; S.plan.forEach(p => wastes(p).forEach(w => { if (w.len >= a && w.len < b) { v.n += p.bars; v[marked(p, w) ? 'ret' : 'scr'] += kg(stock(p.src).dia, w.len, p.bars); } })); return [b > 1e8 ? 'Over 4,000 mm' : a ? `${mm(a)} to ${mm(b)} mm` : 'Under 500 mm', v]; }), bm = Math.max(...B.map(([, v]) => v.ret + v.scr), 1);
+  $('cBand').innerHTML = `<div class="legend"><span><i class="k u2"></i>Marked reusable</span><span><i class="k u3"></i>Not marked</span></div>` + B.map(([l, v]) => `<div class="br"><span>${l}</span><span class="b">${[['ret', 'u2', 'marked reusable'], ['scr', 'u3', 'not marked']].filter(c => v[c[0]]).map(c => `<i class="${c[1]}" style="width:${v[c[0]] / bm * 100}%" data-tip="${l}: ${wt(v[c[0]])} ${c[2]}, ${mm(v.n)} pieces in this band"></i>`).join('')}</span><span>${v.n ? wt(v.ret + v.scr) : 'none'}</span></div>`).join('');
+  $('cyc').innerHTML = '<tr><th>Cycle</th><th>Surplus in</th><th>Utilized</th><th>Reusable scrap</th><th>Other scrap</th><th>Not used</th></tr>' + Object.entries(T.cyc).map(([c, v]) => `<tr><td>${c === '1' ? '1, original surplus' : c + ', reusable scrap'}</td>${['sur', 'use', 'ret', 'scr', 'idle'].map(k => `<td>${wt(v[k])}</td>`).join('')}</tr>`).join('');
+  $('idle').innerHTML = '<tr><th>Bar</th><th>Dia</th><th>Length, mm</th><th>Bars</th><th>Weight</th><th></th></tr>' + S.stock.filter(s => !s.parent).map(s => [s, left(s), kg(s.dia, s.len, left(s))]).filter(x => x[1] > 0).sort((a, b) => b[2] - a[2]).slice(0, 8).map(([s, n, w]) => `<tr><td>${esc(s.code)}</td><td>${s.dia}</td><td>${mm(s.len)}</td><td>${mm(n)}</td><td>${wt(w)}</td><td><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
+  for (const [i, k] of [['price', 'price'], ['scrapP', 'scrapP'], ['minR', 'minR']]) { $(i).value = S[k]; $(i).onchange = e => { const v = +e.target.value; if (v > 0) commit(() => { S[k] = v; }); }; }
 }
 
 /* ---------- entry forms ---------- */
@@ -190,8 +201,6 @@ function shapeEd(o, cb) {
   ed = {dia: o.dia, shape: o.shape, a, legs: Array.from({length: a.length + 1}, (_, i) => d ? Math.round(d[2 * i]) : ''), arcs: a.map((x, i) => d ? d[2 * i + 1] : arc(o.dia, x)), corner: false, name: o.fix || '', keep: o.keep, fix: o.fix, cb};
   drawEd();
 }
-const twin = a => Object.keys(ANG).find(k => ANG[k].length === a.length && ANG[k].every((x, i) => Math.abs(x - a[i]) < .01));
-const freeName = () => { let i = 1; while (ANG['X' + i]) i++; return 'X' + i; };
 function edGet() {
   const {a, dia} = ed, L = ed.legs.map(Number), dims = ed.corner ? fromCorners(L, a, dia) : L.flatMap((v, i) => i < a.length ? [v, ed.arcs[i]] : [v]), len = Math.round(sum(dims)); if (dims.length > 1 && Math.abs(sum(dims) - len) > 1e-9) dims[dims.length - 1] += len - sum(dims);
   const known = ed.fix ? null : a.length ? (ANG[ed.shape] && twin(a) && ANG[ed.shape].join() === a.join() ? ed.shape : twin(a)) : 'E', shape = known || (ed.name || freeName()).trim().toUpperCase();
@@ -341,7 +350,7 @@ function addUse(mode = 'one', only = '') {
     if (!plan.length && (only || (mode === 'one' ? !readBar().ok || !readBar().code : !parse($('eText').value).some(r => !r.bad)))) return false; const el = $('eDrw').value.trim(); if (!el && (mode === 'one' || parse($('eText').value).some(r => !r.bad && !r.el))) { $('eDrw').focus(); toast('Choose a shop drawing first.'); return false; }
     if (!only) {
       const L = (mode === 'one' ? [readBar()] : parse($('eText').value).filter(r => !r.bad)).map(r => ({...r, el: r.el || el})); let o; change(() => { L.forEach(r => r.v && keepShape(r.v)); o = addNeeds(L.map(r => ({...r, dims: mode === 'one' || r.exact ? r.dims : null})), null); });
-      ['fTo', 'fDia', 'fWaste', 'fFrom'].forEach(i => $(i).value = ''); $('q').value = mode === 'one' && o.bars ? L[0].code : ''; location.hash = 'flow'; render(); toast(`${mm(o.bars)} pieces planned from surplus${o.ret ? `, ${mm(o.ret)} offcuts returned` : ''}.`); return;
+      ['fTo', 'fDia', 'fWaste', 'fFrom'].forEach(i => $(i).value = ''); $('q').value = mode === 'one' && o.bars ? L[0].code : ''; location.hash = 'flow'; render(); toast(`${mm(o.bars)} pieces planned from surplus${o.ret ? `, ${mm(o.ret)} pieces of reusable scrap added to surplus` : ''}.`); return;
     }
     const first = plan[0].to[0][0], n = plan.length;
     commit(() => { if (mode === 'one') keepShape(edGet()); plan.forEach(p => { const {dims, ...q} = p; if (!q.to[0][1]) q.to[0][1] = el; if (dims) S.legs[q.to[0][0]] = dims; if (!S.drawings.some(d => d.title === q.to[0][1])) S.drawings.push({id: 'D' + (++S.n), title: q.to[0][1], no: '', file: ''}); S.plan.push({...q, id: 'U' + String(++S.n).padStart(3, '0'), done: 0}); }); }, `${n} cutting ${n === 1 ? 'pattern' : 'patterns'} added.`);
@@ -352,12 +361,12 @@ function addUse(mode = 'one', only = '') {
     const r = readBar(); $('eOk').disabled = true; plan = []; if (!r.ok) { $('res').innerHTML = '<p class="ok">Enter every length to run the check.</p>'; return; }
     r.el = ''; const c = check(r, free()); plan = c.lines.map(l => ({...l, dims: r.dims.length > 1 ? r.dims : null})); $('eOk').disabled = !r.code || (only && !plan.length); $('eOk').textContent = only || c.got ? 'Add to plan' : 'Keep on the order list';
     let uw_ = 0, ww = 0; c.lines.forEach(l => { const s = stock(l.src); uw_ += kg(r.dia, r.len, l.to[0][2]); ww += kg(r.dia, s.len, l.bars); }); ww -= uw_;
-    $('res').innerHTML = `<p style="margin:4px 0 10px">${verdict(r, c)} ${esc(c.why)}${esc(c.got < r.qty ? nearTxt(c) : '')}${c.got ? ` Uses ${wt(uw_)}, leaves ${wt(ww)}.` : ''}</p>` + c.lines.slice(0, 5).map(l => { const s = stock(l.src), g = segs(l, s); return `<div style="margin-bottom:14px"><p style="margin:0;font-size:14px"><b>${mm(l.bars)} × ${esc(s.code)}</b>, ${mm(s.len)} mm. ${esc(l.op)}, ${g.filter(x => x.use).length} per bar.</p><div class="cut" style="height:26px">${g.map(x => `<div class="${x.use ? 'u1' : reusable(x) ? 'w-r' : 'w-s'}" style="flex:${x.len} 1 0">${x.len / s.len > .14 && (x.use || reusable(x)) ? mm(x.len) : ''}</div>`).join('')}</div>${g.some(x => !x.use) ? `<div class="box" style="margin-top:6px">${g.filter(x => !x.use).map(x => wasteRow(l, x, s, false)).join('')}</div>` : '<p class="ok" style="margin:4px 0 0;font-size:14px">No waste.</p>'}</div>`; }).join('') + (c.lines.length > 5 ? `<p class="ok">and ${c.lines.length - 5} more surplus rows</p>` : '');
+    $('res').innerHTML = `<p style="margin:4px 0 10px">${verdict(r, c)} ${esc(c.why)}${esc(c.got < r.qty ? nearTxt(c) : '')}${c.got ? ` Uses ${wt(uw_)}, leaves ${wt(ww)}.` : ''}</p>` + c.lines.slice(0, 5).map(l => { const s = stock(l.src), g = segs(l, s); return `<div style="margin-bottom:14px"><p style="margin:0;font-size:14px"><b>${mm(l.bars)} × ${esc(s.code)}</b>, ${mm(s.len)} mm. ${esc(l.op)}, ${g.filter(x => x.use).length} per bar.</p><div class="cut" style="height:26px">${g.map(x => `<div class="${x.use ? 'u1' : marked(l, x) ? 'w-r' : 'w-s'}" style="flex:${x.len} 1 0">${x.len / s.len > .14 ? mm(x.len) : ''}</div>`).join('')}</div>${g.some(x => !x.use) ? `<div class="box" style="margin-top:6px">${g.filter(x => !x.use).map(x => wasteRow(l, x, s, false)).join('')}</div>` : '<p class="ok" style="margin:4px 0 0;font-size:14px">No waste.</p>'}</div>`; }).join('') + (c.lines.length > 5 ? `<p class="ok">and ${c.lines.length - 5} more surplus rows</p>` : '');
   };
   const bulk = () => {
     const R = parse($('eText').value), pool = free(); plan = []; const res = new Map(); R.filter(r => !r.bad).sort((a, b) => b.len - a.len).forEach(r => { const c = check(r, pool); res.set(r, c); plan.push(...c.lines.map(l => ({...l, dims: r.exact && r.dims.length > 1 ? r.dims : null}))); });
     $('eOk').disabled = !R.some(r => !r.bad); $('eOk').textContent = 'Add these bars'; const ok = [...res].filter(([r, c]) => c.got >= r.qty).length, part = [...res].filter(([r, c]) => c.got && c.got < r.qty).length, w = sum(plan.map(l => sum(segs(l, stock(l.src)).filter(x => !x.use).map(x => kg(stock(l.src).dia, x.len, l.bars)))));
-    $('res').innerHTML = R.length ? `<p>${ok} possible, ${part} partly, ${R.length - ok - part} not possible. ${plan.length ? `The possible bars leave ${wt(w)} of offcuts.` : 'The free surplus cannot make any of these.'}</p><div class="scroll" style="max-height:300px;overflow:auto"><table><tr><th>Bar</th><th>Dia</th><th>Length</th><th>Qty</th><th class="l">Result</th></tr>${R.map(r => { const c = res.get(r); return `<tr><td>${esc(r.code)}</td><td>${r.dia || ''}</td><td>${r.len ? mm(r.len) : ''}</td><td>${r.qty || ''}</td><td class="l">${c ? verdict(r, c) + ` <span class="ok">${esc(c.got ? [...new Set(c.lines.map(l => stock(l.src).code))].join(', ') + (c.got < r.qty ? `, ${c.got} of ${r.qty}` : '') : c.why + nearTxt(c))}</span>` : `<span class="warn">${esc(r.bad)}</span>`}</td></tr>`; }).join('')}</table></div>` : '';
+    $('res').innerHTML = R.length ? `<p>${ok} possible, ${part} partly, ${R.length - ok - part} not possible. ${plan.length ? `The possible bars leave ${wt(w)} of scrap.` : 'The free surplus cannot make any of these.'}</p><div class="scroll" style="max-height:300px;overflow:auto"><table><tr><th>Bar</th><th>Dia</th><th>Length</th><th>Qty</th><th class="l">Result</th></tr>${R.map(r => { const c = res.get(r); return `<tr><td>${esc(r.code)}</td><td>${r.dia || ''}</td><td>${r.len ? mm(r.len) : ''}</td><td>${r.qty || ''}</td><td class="l">${c ? verdict(r, c) + ` <span class="ok">${esc(c.got ? [...new Set(c.lines.map(l => stock(l.src).code))].join(', ') + (c.got < r.qty ? `, ${c.got} of ${r.qty}` : '') : c.why + nearTxt(c))}</span>` : `<span class="warn">${esc(r.bad)}</span>`}</td></tr>`; }).join('')}</table></div>` : '';
   };
   if (mode === 'one') { $('dlgF').oninput = one; shapeEd({dia: s0?.dia || 36, shape, dims: d0}, one); }
   else { $('dlgF').oninput = null; wireMany(bulk); }
@@ -407,7 +416,7 @@ function surplusIn(L, e) {
     S.stock.push({id: 'N' + (++S.n), code: r.code, dia: r.dia, shape: r.shape, len: r.len, qty: r.qty, thread: false, dims: r.dims, from: r.from, cycle: 1, mine: true}); n++; w += kg(r.dia, r.len, r.qty); from = r.from;
   }
   const out = run(), open = S.needs.some(x => openQty(x)); st.focus = out.bars ? {from} : {};
-  Object.assign(e, {kind: 'Surplus', ok: n > 0, text: `${mm(n)} surplus rows added, ${wt(w)}.${dup ? ` ${mm(dup)} rows were already in surplus and were not added twice.` : ''}${odd ? ` ${mm(odd)} rows were skipped because their length, size or quantity could not be read.` : ''} ${out.bars ? `Matched ${mm(out.bars)} pieces of the future plan` : open ? 'No bar in the future plan fits this surplus yet' : 'Upload the future plan to match it'}${out.ret ? `, and ${mm(out.ret)} offcuts went back to surplus` : ''}.`});
+  Object.assign(e, {kind: 'Surplus', ok: n > 0, text: `${mm(n)} surplus rows added, ${wt(w)}.${dup ? ` ${mm(dup)} rows were already in surplus and were not added twice.` : ''}${odd ? ` ${mm(odd)} rows were skipped because their length, size or quantity could not be read.` : ''} ${out.bars ? `Matched ${mm(out.bars)} pieces of the future plan` : open ? 'No bar in the future plan fits this surplus yet' : 'Upload the future plan to match it'}${out.ret ? `, and ${mm(out.ret)} pieces of reusable scrap went back to surplus` : ''}.`});
 }
 async function intake(files, o = {}) {
   for (const f of files) {
@@ -439,7 +448,7 @@ function need(el, file, r, out, pdf) {
   st.focus = out?.bars ? {to: el} : {};
   if (!r.rows.length) return {kind: 'Future plan', ok: false, text: pdf && r.text > 200 ? 'The file is attached, but no bar list table was found in it.' : 'The file is attached, but it is a scanned picture with no readable text. Add its bar list as Excel, or export the PDF from the drawing software.'};
   const N = S.needs.filter(n => n.file === file && n.el === el || n.file === file), q = sum(N.map(n => n.qty)), op = sum(N.map(openQty)), why = {}; N.filter(n => openQty(n)).forEach(n => why[n.why] = (why[n.why] || 0) + 1); const top = Object.entries(why).sort((a, b) => b[1] - a[1])[0];
-  return {kind: 'Future plan', ok: true, text: `${mm(N.length)} bar types read, ${mm(q)} pieces. ${mm(q - op)} matched to surplus${op ? `, ${mm(op)} must be ordered new. ${top[1] > 1 ? 'Main reason' : 'Reason'}: ${top[0]}` : '.'}${out?.ret ? ` ${mm(out.ret)} offcuts went back to surplus.` : ''}${r.bad ? ` ${r.bad} rows were left out because their printed weight does not match.` : ''}`};
+  return {kind: 'Future plan', ok: true, text: `${mm(N.length)} bar types read, ${mm(q)} pieces. ${mm(q - op)} matched to surplus${op ? `, ${mm(op)} must be ordered new. ${top[1] > 1 ? 'Main reason' : 'Reason'}: ${top[0]}` : '.'}${out?.ret ? ` ${mm(out.ret)} pieces of reusable scrap went back to surplus.` : ''}${r.bad ? ` ${r.bad} rows were left out because their printed weight does not match.` : ''}`};
 }
 function logView() {
   $('undef').innerHTML = Object.entries(missing()).map(([k, n]) => `<p><b>Shape ${esc(k)} is not defined.</b> ${mm(n)} bar ${n === 1 ? 'type uses' : 'types use'} it, so its bends are unknown. <button class="sm" data-define="${esc(k)}">Define shape ${esc(k)}</button></p>`).join('');
@@ -455,13 +464,12 @@ $('inFiles').onchange = e => { const L = [...e.target.files], as = $('inFiles').
 const zone = e => e.target.closest?.('.drop'), mark = z => document.querySelectorAll('.drop').forEach(d => d.classList.toggle('over', d === z));
 addEventListener('dragover', e => { e.preventDefault(); mark(zone(e)); }); addEventListener('dragleave', e => { if (!e.relatedTarget) mark(null); });
 addEventListener('drop', e => { e.preventDefault(); mark(null); const L = [...(e.dataTransfer?.files || [])], z = zone(e); if (!L.length) return; if (!z) return toast('Drop the file on Surplus or on Future rebar plan.'); intake(L, {as: z.dataset.as}); });
-const clearAll = () => ask(`<h2>Clear all bars and drawings?</h2><p>This removes the surplus, the plan and the shop drawing list for everyone in this project. Your shapes stay.</p><div class="acts"><button value="no" formnovalidate>Cancel</button><button value="yes" class="pri">Clear everything</button></div>`, () => commit(() => Object.assign(S, {stock: [], plan: [], needs: [], drawings: [], log: [], legs: {}}), 'Cleared. Undo brings everything back.'));
+const clearAll = () => ask(`<h2>Clear all bars and drawings?</h2><p>This removes the surplus, the plan and the shop drawing list for everyone in this project. Your shapes stay.</p><div class="acts"><button value="no" formnovalidate>Cancel</button><button value="yes" class="pri">Clear everything</button></div>`, () => commit(() => Object.assign(S, {stock: [], plan: [], needs: [], drawings: [], log: [], legs: {}, good: {}}), 'Cleared. Undo brings everything back.'));
 
 /* ---------- events and routing ---------- */
 addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, P = id => S.plan.find(p => p.id === id);
-  if (d.ret) commit(() => giveBack(P(d.ret)), 'Offcut returned. It is now surplus for the next cycle.');
-  else if (d.back) { const [id, len] = d.back.split(','); commit(() => S.plan.filter(p => p.src === id && !p.ret && wastes(p).some(w => reusable(w) && Math.round(w.len) === +len)).forEach(giveBack), 'Offcuts returned. They are now surplus for the next cycle.'); }
+  if (d.mark) { const o = scraps().find(o => o.key === d.mark); if (o) setMarks([o], !o.good); }
   else if (d.shop) { cur = d.shop; location.hash = 'workshop'; }
   else if (d.open) { open.add(d.open); flow(); }
   else if (d.assign) addUse('one', d.assign);
@@ -477,17 +485,16 @@ addEventListener('click', e => {
   else if (d.define) specShape(d.define);
   else if (d.spec) specShape(d.spec);
   else if (d.unspec) removeShape(d.unspec);
-  else if (b.id === 'rm') { const p = P(cur); if (p.ret && usedBars(p.ret)) return toast('Its offcut is already used in another pattern. Remove that pattern first.'); commit(() => { S.plan = S.plan.filter(x => x !== p); const n = S.needs.find(n => n.id === p.need); if (n) n.hold = true; if (p.ret) S.stock = S.stock.filter(s => s.id !== p.ret); }, 'Removed. The bars are free again.'); location.hash = 'flow'; }
+  else if (b.id === 'rm') { const p = P(cur); if (rets(p).some(id => usedBars(id))) return toast('Its scrap is already used in another pattern. Remove that pattern first.'); commit(() => { S.plan = S.plan.filter(x => x !== p); const n = S.needs.find(n => n.id === p.need); if (n) n.hold = true; S.stock = S.stock.filter(s => !rets(p).includes(s.id)); }, 'Removed. The bars are free again.'); location.hash = 'flow'; }
 });
 addEventListener('change', e => { if (e.target.id === 'done') { const p = S.plan.find(p => p.id === cur); commit(() => p.done = Math.max(0, Math.min(p.bars, Math.floor(+e.target.value || 0)))); } });
 $('undo').onclick = () => { if (past.length) { S = JSON.parse(past.pop()); syncShapes(); save(); render(); } };
 $('auto').onchange = e => commit(() => S.auto = e.target.checked, e.target.checked ? 'Automatic planning is on.' : 'Automatic planning is off.');
-$('retAll').onclick = () => { const L = S.plan.filter(p => !p.ret && wastes(p).some(reusable)); commit(() => L.forEach(giveBack), `${L.length} offcut rows returned to surplus.`); };
 $('more').onclick = () => { shown += 15; flow(); };
 ['q', 'fDia', 'fSort', 'fFrom', 'fTo', 'fWaste'].forEach(i => $(i).oninput = () => { shown = 12; flow(); });
 addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tip]'), p = $('tip'); p.hidden = !t; if (t) { p.textContent = t.dataset.tip; p.style.left = Math.min(innerWidth - p.offsetWidth - 8, e.clientX + 12) + 'px'; p.style.top = e.clientY + 16 + 'px'; } });
 new MutationObserver(() => shop?.theme()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => shop?.theme());
-const V = {flow, unused, reuse, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
-function render() { if (!cloud.ready) return; const v = V[location.hash.slice(1)] ? location.hash.slice(1) : 'flow'; for (const k in V) $('v-' + k).hidden = k !== v; document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (shop && v !== 'workshop') shop.playing = false; V[v](); }
+const V = {flow, unused, scrap, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
+function render() { if (!cloud.ready) return; if (location.hash === '#reuse') return location.replace('#scrap'); const v = V[location.hash.slice(1)] ? location.hash.slice(1) : 'flow'; for (const k in V) $('v-' + k).hidden = k !== v; document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (shop && v !== 'workshop') shop.playing = false; V[v](); }
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 cloud.start();

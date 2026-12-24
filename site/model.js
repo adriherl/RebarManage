@@ -19,7 +19,7 @@ const hook = d => d === 36 ? 619 : d === 40 ? 560 : 12 * d;
 const sum = a => a.reduce((x, y) => x + y, 0);
 
 const LISTS = ['stock', 'needs', 'plan', 'drawings'];
-const blank = () => ({stock: [], plan: [], drawings: [], needs: [], log: [], auto: true, legs: {}, shapes: {}, names: {}, sample: {}, removed: [], price: 0, scrapP: 0, minR: 1000, n: 1});
+const blank = () => ({stock: [], plan: [], drawings: [], needs: [], log: [], auto: true, legs: {}, shapes: {}, names: {}, sample: {}, removed: [], price: 0, scrapP: 0, minR: 1000, good: {}, n: 1});
 let S = blank();
 // Shapes the user defined live in S.shapes as a list of bend angles, and join the built-in ones.
 function syncShapes() { S.shapes ??= {}; S.names ??= {}; S.sample ??= {}; S.removed ??= []; for (const k in ANG) delete ANG[k]; for (const k in BASE) if (!S.removed.includes(k)) ANG[k] = BASE[k].slice(); Object.assign(ANG, S.shapes); }
@@ -68,65 +68,98 @@ function perBar(s, r) {
 }
 // Give the hooks of the stock bar to pieces of this pattern that need one. The piece that uses the most of the hook goes first.
 function keepHooks(p, dims) {
-  const s = stock(p.src); if (!p.cuts || p.keep || p.done > 0 || !s || (p.ret && usedBars(p.ret))) return false; const keep = [];
+  const s = stock(p.src); if (!p.cuts || p.keep || p.done > 0 || !s || rets(p).some(id => usedBars(id))) return false; const keep = [];
   for (const k of hooksOf(s)) {
     const o = p.cuts.map((c, i) => { const to = p.to.map((t, x) => Math.abs(t[3] - c) < 1.5 ? x : -1).filter(x => x >= 0); if (to.length !== 1 || keep.some(q => q.cut === i)) return null; const t = p.to[to[0]], u = useHook(k, t[4], dims || legs(t[4], t[3], s.dia, t[0]).d); return u && {...u, cut: i, to: to[0]}; }).filter(Boolean).sort((x, y) => y.h - x.h)[0];
     if (o) keep.push(o);
   }
   if (!keep.length) return false; p.keep = keep;
   const all = sum(p.cuts.map(c => (ANG[p.to.find(t => Math.abs(t[3] - c) < 1.5)?.[4]] || []).length)); p.op = 'Cut, keep the existing hook' + (all > keep.length ? ', then bend the rest' : '');
-  if (p.ret) { const w = Math.max(...wastes(p).filter(w => !w.bent).map(w => w.len)), b = stock(p.ret); b.len = Math.round(w); b.dims = [b.len]; }
+  syncBack(p);
   return true;
 }
 // Can a piece of this pattern change shape without a new match? Yes if the cuts also fit without the hooks and nothing is made yet.
-const stays = p => p.cuts && (!p.keep || (!(p.done > 0) && !(p.ret && usedBars(p.ret)) && sum(p.cuts) <= usable(stock(p.src)).len + .5));
+const stays = p => p.cuts && (!p.keep || (!(p.done > 0) && !rets(p).some(id => usedBars(id)) && sum(p.cuts) <= usable(stock(p.src)).len + .5));
 // Choose the hooks again after a shape has changed.
 function redoHooks(p) {
   if (!p.keep) return void keepHooks(p); delete p.keep;
-  p.op = 'Cut off bent end, cut straight leg' + (p.to.some(t => t[4] !== 'E') ? ', then bend' : ''); if (keepHooks(p) || !p.ret) return;
-  const w = wastes(p).find(reusable), b = stock(p.ret); if (w) { b.len = Math.round(w.len); b.dims = [b.len]; } else { S.stock = S.stock.filter(x => x !== b); delete p.ret; }
+  p.op = 'Cut off bent end, cut straight leg' + (p.to.some(t => t[4] !== 'E') ? ', then bend' : ''); if (!keepHooks(p)) syncBack(p);
 }
 function keepAll() { let n = 0; for (const p of S.plan) if (keepHooks(p)) n += p.bars; return n; }
 // Where every cut falls on one stock bar, and what each piece becomes.
 function segs(p, st = stock(p.src)) {
-  const lim = p.ret ? Math.min(S.minR, stock(p.ret)?.len ?? S.minR) : S.minR; // an offcut already returned stays an offcut
   const L = st.len, out = [], put = (s0, s1, o) => s1 - s0 > .5 && out.push({s0, s1, len: s1 - s0, ...o});
-  const waste = (s0, s1, dims) => put(s0, s1, {use: false, dims: dims || [s1 - s0], bent: !!dims});
+  const waste = (s0, s1, dims, angs = []) => put(s0, s1, {use: false, dims: dims || [s1 - s0], angs, bent: !!dims});
   if (p.asIs) { put(0, L, {use: true, t: [0]}); return out; }
   if (p.trim) { waste(0, p.trim[0]); put(p.trim[0], L - p.trim[1], {use: true, t: [0], kept: true}); waste(L - p.trim[1], L); return out; }
-  const u = usable(st), d = st.dims; let x = u.s0;
+  const u = usable(st), d = st.dims, ang = angsOf(st.shape, d); let x = u.s0;
   const kl = p.keep?.find(k => k.side === 'l'), kr = p.keep?.find(k => k.side === 'r'), hold = k => ({use: true, t: [k.to], hook: k, kept: (ANG[p.to[k.to][4]] || []).length < 2}), run = k => p.cuts[k.cut] - k.h - k.b;
   if (kl) { const a = u.s0 - kl.b - kl.h; waste(0, a); x = u.s0 + run(kl); put(a, x, hold(kl)); }
-  else if (u.s0) waste(0, u.s0, [...d.slice(0, u.i), 0]);
+  else if (u.s0) waste(0, u.s0, [...d.slice(0, u.i), 0], ang.slice(0, u.i / 2));
   for (const [i, c] of p.cuts.entries()) { if (kl?.cut === i || kr?.cut === i) continue; const t = p.to.map((v, i) => Math.abs(v[3] - c) < 1.5 ? i : -1).filter(i => i >= 0); put(x, x + c, {use: true, t}); x += c; }
   if (kr) { const a = u.s1 - run(kr), z = u.s1 + kr.b + kr.h; waste(x, a); put(a, z, hold(kr)); waste(z, L); return out; }
   const off = u.s1 - x, end = d.slice(u.i + 1);
   if (!end.length) waste(x, L);
-  else if (off >= lim) { waste(x, u.s1); waste(u.s1, L, [0, ...end]); }
-  else waste(x, L, [Math.round(off), ...end]);
+  else if (p.split ?? off >= S.minR) { waste(x, u.s1); waste(u.s1, L, [0, ...end], ang.slice(u.i / 2)); }
+  else waste(x, L, [Math.round(off), ...end], ang.slice(u.i / 2));
   return out;
 }
-const reusable = w => !w.use && !w.bent && w.len >= S.minR;
 const wastes = p => segs(p).filter(s => !s.use);
-const isBack = (p, w) => !!p.ret && !w.bent && Math.round(w.len) === stock(p.ret)?.len;
-const label = (p, s) => s.use ? [...new Set(s.t.map(i => p.to[i][0]))].join(', ') : '';
-const shapeOf = dims => dims.length === 1 ? 'E' : dims.length === 3 ? 'A' : 'C';
-
-// Every offcut long enough to use again, returned (with stock rows in `back`) or still waiting to be returned.
-// Equal offcuts of the same bar share one entry.
-function offcuts() {
-  const out = new Map(), add = (p, src, b, len, qty, free, used) => {
-    const k = [src.id, Math.round(len), !!b].join(), o = out.get(k); if (!o) return out.set(k, {p, src, back: b ? [b] : null, dia: src.dia, len, qty, free, used});
-    o.qty += qty; o.free += free; o.used.push(...used); if (b) o.back.push(b);
-  };
-  for (const p of S.plan) {
-    const src = stock(p.src); if (!src) continue; const b = p.ret && stock(p.ret);
-    if (b) add(p, src, b, b.len, b.qty, left(b), S.plan.filter(x => x.src === b.id));
-    else if (!p.ret) for (const w of wastes(p)) if (reusable(w)) add(p, src, null, w.len, p.bars, p.bars, []);
+// ---------- scrap and what the user marked as reusable ----------
+// The user decides which scrap is reusable. A mark holds for every piece of one kind: same surplus bar, same legs.
+const cutDims = w => w.dims.map(v => Math.round(v)), rets = p => [].concat(p.ret || []); // ret: the stock rows made from the scrap of this pattern
+const kindKey = (s, dims) => [s.code, s.dia, Math.round(s.len), dims.join('-')].join('|'), scrapKey = (p, w) => kindKey(stock(p.src), cutDims(w));
+const marked = (p, w) => !w.use && !!S.good[scrapKey(p, w)];
+const backOf = (p, w) => w.use ? undefined : rets(p).map(stock).find(b => b && b.dims.join() === cutDims(w).join());
+const kinds = p => { const m = new Map(); for (const w of wastes(p)) { const k = cutDims(w).join(), o = m.get(k); if (o) o.n++; else m.set(k, {w, n: 1}); } return [...m.values()]; };
+const twin = a => Object.keys(ANG).find(k => ANG[k].length === a.length && ANG[k].every((x, i) => Math.abs(x - a[i]) < .01));
+const freeName = () => { let i = 1; while (ANG['X' + i]) i++; return 'X' + i; };
+const scrapShape = w => twin(w.angs) || twin(w.angs.map(v => -v)) || '';
+// Put the marked scrap of a pattern into surplus.
+function giveBack(p) {
+  const s = stock(p.src); let g = 0;
+  for (const {w, n} of kinds(p)) {
+    if (!marked(p, w) || backOf(p, w)) continue; let shape = scrapShape(w);
+    if (!shape) { shape = freeName(); S.shapes[shape] = w.angs.slice(); S.sample[shape] = cutDims(w); S.names[shape] = 'From scrap'; syncShapes(); }
+    if (!p.ret) p.split = !wastes(p).some(w => w.bent && w.s0 > 0 && w.dims[0] > 0); // the cuts stay as they are from now on
+    const id = 'R' + (++S.n), dims = cutDims(w); p.ret = [...rets(p), id]; g += p.bars * n;
+    S.stock.push({id, code: s.code.replace(/ offcut$/, '') + ' offcut', dia: s.dia, shape, len: sum(dims), qty: p.bars * n, thread: false, dims, from: 'Reusable scrap', cycle: s.cycle + 1, parent: p.id});
   }
-  return [...out.values()].sort((a, b) => a.dia - b.dia || b.len - a.len);
+  return g;
 }
-// Received bars with pieces left, and why the rest of the plan cannot use them. Offcuts are listed by offcuts().
+const returnMarked = () => sum(S.plan.map(giveBack));
+// Take unused scrap of a pattern out of surplus again: all of it, or only the rows that test accepts.
+function dropBack(p, test = () => true) {
+  const gone = rets(p).filter(id => !usedBars(id) && (!stock(id) || test(stock(id)))); if (!gone.length) return; S.stock = S.stock.filter(s => !gone.includes(s.id));
+  p.ret = rets(p).filter(id => !gone.includes(id)); if (!p.ret.length) { delete p.ret; delete p.split; }
+}
+// The cuts of a pattern changed: its rows in surplus must follow.
+function syncBack(p) { if (!p.ret) return; const k = kinds(p).map(o => cutDims(o.w).join()); dropBack(p, b => !k.includes(b.dims.join())); giveBack(p); }
+function markScrap(keys, on) {
+  for (const k of keys) if (on) S.good[k] = 1; else delete S.good[k];
+  if (!on) for (const p of S.plan) dropBack(p, b => keys.includes(kindKey(stock(p.src), b.dims)));
+}
+// Projects from before the user decided: scrap that went back by itself is only kept where the plan already uses it.
+const oldReturns = () => S.plan.some(p => typeof p.ret === 'string');
+function tidyReturns() {
+  let n = 0; for (const p of [...S.plan]) { if (typeof p.ret !== 'string') continue; const b = stock(p.ret); if (!b || !usedBars(b.id)) { n += b?.qty || 0; dropBack(p); continue; } p.ret = [b.id]; p.split = true; const w = wastes(p).find(w => cutDims(w).join() === b.dims.join()); if (w) S.good[scrapKey(p, w)] = 1; }
+  return n;
+}
+const label = (p, s) => s.use ? [...new Set(s.t.map(i => p.to[i][0]))].join(', ') : '';
+
+// Every kind of scrap: pieces with the same length and shape from the same bar are one entry, marked as reusable or not.
+function scraps() {
+  const out = new Map();
+  for (const p of S.plan) {
+    const src = stock(p.src); if (!src) continue;
+    for (const {w, n} of kinds(p)) {
+      const key = scrapKey(p, w), b = backOf(p, w), qty = p.bars * n, o = out.get(key) || {key, p, src, w, dims: cutDims(w), shape: scrapShape(w), dia: src.dia, len: w.len, qty: 0, free: 0, good: marked(p, w), back: [], used: []};
+      o.qty += qty; o.free += b ? left(b) : qty; if (b) { o.back.push(b); o.good = true; o.used.push(...S.plan.filter(x => x.src === b.id)); } out.set(key, o);
+    }
+  }
+  return [...out.values()];
+}
+// Received bars with pieces left, and why the rest of the plan cannot use them. Reusable scrap is listed by scraps().
 function idleBars() {
   const need = S.needs.filter(n => openQty(n) > 0).sort((a, b) => a.len - b.len), num = v => Math.round(v).toLocaleString('en');
   return S.stock.filter(s => !s.parent && left(s) > 0).map(s => {
@@ -139,16 +172,17 @@ function idleBars() {
   });
 }
 function totals() {
-  const o = {sur: 0, use: 0, ret: 0, scr: 0, idle: 0, again: 0, done: 0, dia: {}, el: {}, op: {}, cyc: {}};
-  const D = d => o.dia[d] ??= {use: 0, ret: 0, scr: 0, idle: 0}, C = c => o.cyc[c] ??= {sur: 0, use: 0, ret: 0, scr: 0, idle: 0};
+  // scr is everything left over from cutting that is not used again. mark is the part of it that the user marked as reusable.
+  const o = {sur: 0, use: 0, mark: 0, scr: 0, idle: 0, again: 0, done: 0, dia: {}, el: {}, op: {}, cyc: {}};
+  const D = d => o.dia[d] ??= {use: 0, scr: 0, idle: 0}, C = c => o.cyc[c] ??= {sur: 0, use: 0, ret: 0, scr: 0, idle: 0};
   for (const s of S.stock) {
     const w = kg(s.dia, s.len, s.qty), i = kg(s.dia, s.len, left(s));
-    if (s.cycle === 1) o.sur += w; C(s.cycle).sur += w; o.idle += i; D(s.dia).idle += i; C(s.cycle).idle += i;
+    if (s.cycle === 1) o.sur += w; C(s.cycle).sur += w; C(s.cycle).idle += i; if (s.parent) { o.scr += i; o.mark += i; D(s.dia).scr += i; } else { o.idle += i; D(s.dia).idle += i; }
   }
   for (const p of S.plan) {
     const s = stock(p.src);
     for (const t of p.to) { const w = kg(s.dia, t[3], t[2]); o.use += w; D(s.dia).use += w; C(s.cycle).use += w; o.el[t[1]] = (o.el[t[1]] || 0) + w; o.op[p.op] = (o.op[p.op] || 0) + w; o.done += w * (p.done || 0) / p.bars; if (s.cycle > 1) o.again += w; }
-    for (const w of wastes(p)) { const m = kg(s.dia, w.len, p.bars), k = reusable(w) || isBack(p, w) ? 'ret' : 'scr'; C(s.cycle)[k] += m; if (isBack(p, w)) continue; o[k] += m; D(s.dia)[k] += m; }
+    for (const w of wastes(p)) { const m = kg(s.dia, w.len, p.bars), b = backOf(p, w); C(s.cycle)[b ? 'ret' : 'scr'] += m; if (!b) { o.scr += m; D(s.dia).scr += m; } }
   }
   return o;
 }
@@ -191,19 +225,13 @@ function openQty(n) {
   let g = 0; for (const p of S.plan) for (const t of p.to) if (p.need ? p.need === n.id : !n.net && same(t[0], n.code) && t[1] === n.el && Math.abs(t[3] - n.len) < 3) g += t[2];
   return Math.max(0, n.qty - g);
 }
-function giveBack(p) {
-  const s = stock(p.src), w = wastes(p).find(reusable); if (!w || p.ret) return 0;
-  const id = 'R' + (++S.n), len = Math.round(w.len); p.ret = id;
-  S.stock.push({id, code: s.code.replace(/ offcut$/, '') + ' offcut', dia: s.dia, shape: 'E', len, qty: p.bars, thread: false, dims: [len], from: 'Returned offcuts', cycle: s.cycle + 1, parent: p.id});
-  return p.bars;
-}
 // Bars taken out of the plan by a shape change are matched before other open bars: id to rank.
 let first = {};
-// Return offcuts, match open bars longest first, and repeat until nothing changes.
+// Put marked scrap into surplus, match open bars longest first, and repeat until nothing changes.
 function run() {
   const out = {bars: 0, pats: 0, ret: 0, hooks: keepAll()};
   for (let k = 0; k < 12; k++) {
-    if (S.auto) for (const p of S.plan) out.ret += giveBack(p);
+    out.ret += returnMarked();
     const pool = S.stock.map(s => ({s, n: left(s)})).filter(x => x.n > 0); let added = 0;
     const list = S.needs.filter(n => !n.hold).map(n => ({n, q: openQty(n)})).filter(x => x.q > 0)
       .sort((a, b) => (first[b.n.id] || 0) - (first[a.n.id] || 0) || b.n.len - a.n.len);
@@ -222,11 +250,11 @@ function run() {
 // Leg lengths given corner to corner (one per leg) become straight parts and bend arcs with the same total.
 function fromCorners(L, angs, dia) { const b = angs.map(a => arc(dia, a)), d = []; L.forEach((v, i) => { d.push(v - (b[i - 1] || 0) / 2 - (b[i] || 0) / 2); if (i < b.length) d.push(b[i]); }); return d; }
 // A pattern together with every pattern cut from its returned offcut.
-function family(ps) { const out = new Set(), go = p => { if (out.has(p)) return; out.add(p); if (p.ret) S.plan.filter(q => q.src === p.ret).forEach(go); }; ps.forEach(go); return [...out]; }
+function family(ps) { const out = new Set(), go = p => { if (out.has(p)) return; out.add(p); S.plan.filter(q => rets(p).includes(q.src)).forEach(go); }; ps.forEach(go); return [...out]; }
 // Take patterns out of the plan and put their bars back on the needed list.
 function unplan(ps) {
   for (const p of ps) {
-    S.plan = S.plan.filter(q => q !== p); if (p.ret) S.stock = S.stock.filter(s => s.id !== p.ret); if (p.need) { first[p.need] = 1; continue; }
+    S.plan = S.plan.filter(q => q !== p); S.stock = S.stock.filter(s => !rets(p).includes(s.id)); if (p.need) { first[p.need] = 1; continue; }
     const dia = p.dia; for (const t of p.to) { const n = S.needs.find(n => same(n.code, t[0]) && n.el === t[1] && Math.abs(n.len - t[3]) < 3); if (n) { if (n.net) n.qty += t[2]; first[n.id] = 1; } else S.needs.push({id: 'Q' + (++S.n), code: t[0], el: t[1], dia, shape: t[4], len: t[3], qty: t[2], net: true}), first['Q' + S.n] = 1; }
   }
 }
@@ -295,8 +323,8 @@ function fit(pts, w, h, pad, flip) {
 }
 // Small shape symbol: legs are compressed so a short hook stays visible beside a long leg.
 const squash = (dims, r = 3) => dims.map((v, i) => i % 2 ? r : v <= 0 ? 0 : Math.max(7, Math.min(34, Math.sqrt(v) * .45)));
-function glyph(shape, dims) {
-  let a = ANG[shape]; if (!a && (!dims || dims.length < 3)) return `<svg class="g" viewBox="0 0 50 36" aria-label="Shape ${String(shape).replace(/[^\w-]/g, '')}, not defined"><rect x="8" y="5" width="34" height="26" fill="none" stroke="currentColor" stroke-dasharray="3 3"/><text x="25" y="23" text-anchor="middle" font-size="13" fill="currentColor">${String(shape).replace(/[^\w-]/g, '').slice(0, 3)}?</text></svg>`; if (!a) a = [];
+function glyph(shape, dims, own) {
+  let a = own?.length ? own : ANG[shape]; if (!a && (!dims || dims.length < 3)) return `<svg class="g" viewBox="0 0 50 36" aria-label="Shape ${String(shape).replace(/[^\w-]/g, '')}, not defined"><rect x="8" y="5" width="34" height="26" fill="none" stroke="currentColor" stroke-dasharray="3 3"/><text x="25" y="23" text-anchor="middle" font-size="13" fill="currentColor">${String(shape).replace(/[^\w-]/g, '').slice(0, 3)}?</text></svg>`; if (!a) a = [];
   if (dims && dims.length !== 2 * a.length + 1) a = Array((dims.length - 1) / 2).fill(90);
   const pts = path(squash(a.length ? (dims?.length === 2 * a.length + 1 && dims) || (S.sample?.[shape]?.length === 2 * a.length + 1 && S.sample[shape]) || legs(shape, 4000, 25).d : [100]), a);
   return `<svg class="g" viewBox="0 0 50 36" aria-label="${String(shape).replace(/[^\w-]/g, '')}"><path d="${pathD(pts, fit(pts, 50, 36, 6, a.length === 1))}"/></svg>`;
@@ -323,7 +351,7 @@ function sequence(p) {
     }
     groups.push(g);
   });
-  if (sg.length > 1) steps.push({k: 'sort', h: 'Separate the pieces', x: sg.some(reusable) ? 'Set the reusable offcut aside and mark its length.' : 'Offcut goes to the scrap bin.'});
+  if (sg.length > 1) steps.push({k: 'sort', h: 'Separate the pieces', x: sg.some(s => marked(p, s)) ? 'Set the reusable scrap aside and mark its length.' : 'What is left goes to the scrap bin.'});
   for (const g of groups) g.angs.forEach((a, j) => j !== g.pre && steps.push({k: 'bend', g, j, h: `Bend ${g.code}${g.angs.length > 1 ? `, bend ${j + 1} of ${g.angs.length}` : ''}`, x: `Mark at ${f(sum(g.d.slice(0, 2 * j + 1)))} mm. Turn ${Math.abs(a)}° round a ${f(2 * g.d[2 * j + 1] / (Math.abs(a) * RAD) - st.dia)} mm mandrel.`}));
   steps.push({k: 'done', h: 'Tag and store', x: 'Tag each piece with its bar code and drawing.'});
   return {st, sg, steps, groups};
