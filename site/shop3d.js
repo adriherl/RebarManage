@@ -55,13 +55,13 @@ class Shop {
   // The bender stands still at x = 0 in the lane of the piece. For each bend the bar is moved so that the bend mark is at the
   // mandrel, the longer side lies still along the bench, and the pin pushes the shorter side round.
   plan(c) {
-    const {d, angs} = c.g, len = (a, b) => sum(d.slice(a, b)); c.at = angs.map((a, j) => { const dir = len(2 * j + 2) <= len(0, 2 * j + 1) ? 1 : -1; return {dir, base: dir > 0 ? 2 * j : 2 * j + 2}; });
+    c.J = this.q.steps.filter(s => s.k === 'bend' && s.g === c.g); const {d, angs} = c.g, len = (a, b) => sum(d.slice(a, b)); c.at = angs.map((a, j) => { const dir = len(2 * j + 2) <= len(0, 2 * j + 1) ? 1 : -1; return {dir, base: dir > 0 ? 2 * j : 2 * j + 2}; });
     // Where a closed shape comes back over itself, the bar climbs slowly along its length, as a real stirrup does.
     const P = path(d, angs), s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
     const L = s.at(-1), mm = this.rad * 1000, Q = []; for (let i = 1; i < P.length; i++) { const n = Math.ceil((s[i] - s[i - 1]) / mm); for (let k = 0; k < n; k++) { const f = k / n; Q.push([P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f, s[i - 1] + (s[i] - s[i - 1]) * f]); } }
     const skip = Math.PI * radius(this.q.st.dia) + 4 * mm; let near = L; for (let i = 0; i < Q.length; i++) for (let k = Q.length - 1; k > i && Q[k][2] - Q[i][2] > skip; k--) if (Math.hypot(Q[k][0] - Q[i][0], Q[k][1] - Q[i][1]) < 2 * mm) near = Math.min(near, Q[k][2] - Q[i][2]);
     c.climb = near < L ? 2.15 * mm / Math.max(near, L * .2) : 0;
-    const box = [1e9, -1e9, 1e9, -1e9]; for (let j = 0; j < angs.length; j++) for (let u = 0; u <= 1.001; u += .04) for (const v of this.pose(c, j, u).pts) { box[0] = Math.min(box[0], v[0]); box[1] = Math.max(box[1], v[0]); box[2] = Math.min(box[2], v[1]); box[3] = Math.max(box[3], v[1]); } c.sw = box;
+    const box = [1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < c.J.length; i++) for (let u = 0; u <= 1.001; u += .04) for (const v of this.pose(c, i, u).pts) { box[0] = Math.min(box[0], v[0]); box[1] = Math.max(box[1], v[0]); box[2] = Math.min(box[2], v[1]); box[3] = Math.max(box[3], v[1]); } c.sw = box;
   }
   lift(c, pts, t) { if (!c.climb) return pts; const f = sum(t) / t.length; let run = 0; return pts.map((v, i) => { if (i) run += Math.hypot(v[0] - pts[i - 1][0], v[1] - pts[i - 1][1]); return [v[0], v[1], run * c.climb * f]; }); }
   home(c, t) { const x = this.baseX(c).x; return this.lift(c, path(c.g.d, c.g.angs, t).map(v => [v[0] + x, -v[1]]), t); }
@@ -71,9 +71,13 @@ class Shop {
     if (f <= 0) return A; if (f >= 1) return B; const mid = P => [sum(P.map(v => v[0])) / P.length, sum(P.map(v => v[1])) / P.length], a = mid(A), b = mid(B); let co = 0, si = 0; A.forEach((v, i) => { const x = v[0] - a[0], y = v[1] - a[1], X = B[i][0] - b[0], Y = B[i][1] - b[1]; co += x * X + y * Y; si += x * Y - y * X; });
     const w = Math.atan2(si, co) * f, C = Math.cos(w), Z = Math.sin(w), mx = a[0] + (b[0] - a[0]) * f, my = a[1] + (b[1] - a[1]) * f; return A.map((v, i) => { const x = v[0] - a[0], y = v[1] - a[1]; return [mx + x * C - y * Z, my + x * Z + y * C, (v[2] || 0) + ((B[i][2] || 0) - (v[2] || 0)) * f]; });
   }
-  // Bend j of a piece at progress u: the bar moves in, the pins come down, the bend is made, the pins go up.
-  pose(c, j, u) {
-    const e = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, t = c.g.angs.map((a, i) => i < j ? 1 : 0), from = j ? this.place(c, j - 1, t) : this.home(c, t), turn = e((u - .34) / .48);
+  // Which bends exist after m bending steps. A kept hook is there from the start.
+  made(c, m) { return c.g.angs.map((a, j) => j === c.g.pre || c.J.slice(0, m).some(s => s.j === j) ? 1 : 0); }
+  // A piece with a kept hook as it lies on the uncut bar.
+  first(c) { const l = c.g.pre === 0, b = l ? 2 : c.g.d.length - 3, x = l ? this.X(this.u.s0) : this.X(this.u.s1) - c.g.d[b]; return path(c.g.d, c.g.angs, this.made(c, 0), b).map(v => [v[0] + x, -v[1]]); }
+  // Bending step i of a piece at progress u: the bar moves in, the pins come down, the bend is made, the pins go up.
+  pose(c, i, u) {
+    const e = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, {j} = c.J[i], t = this.made(c, i), from = i ? this.place(c, c.J[i - 1].j, t) : this.home(c, t), turn = e((u - .34) / .48);
     if (u < .24) return {pts: this.move(from, this.place(c, j, t), e(u / .24)), turn: 0, up: 1}; t[j] = turn; return {pts: this.place(c, j, t), turn, up: u < .5 ? 1 - e((u - .24) / .1) : e((u - .85) / .12)};
   }
   tool(i) { while (this.tools.children.length <= i) { const g = new THREE.Group(), man = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .16, 40), this.mat.dark), pin = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .2, 24), this.mat.steel); man.castShadow = pin.castShadow = true; g.add(man, pin); this.tools.add(g); } const [man, pin] = this.tools.children[i].children; return {g: this.tools.children[i], man, pin}; }
@@ -88,12 +92,20 @@ class Shop {
   }
   shot(k) { // camera target and distance for a step, metres
     const s = this.q.steps[Math.max(0, Math.min(this.N - 1, k))], M = 1 / 1000, hw = Math.tan(17 * RAD) * this.cam.aspect, wide = Math.max(this.u.len * M * 1.12 / 2 / hw, 3), all = Math.max((this.xb - this.xa) * M * 1.3 / 2 / hw, (this.zf - this.zb + 500) * M * 1.9, 3);
-    if (s.k === 'cut') return [this.X(s.at) * M, 0, Math.min(wide, 3.4)];
+    if (s.k === 'cut') { const c = this.cutAt(s.at); return [c.x * M, c.z * M, Math.min(wide, 3.4)]; }
     if (s.k === 'bend') { const c = this.pc.find(c => c.g === s.g), {dir} = c.at[s.j], free = sum(dir > 0 ? s.g.d.slice(2 * s.j + 2) : s.g.d.slice(0, 2 * s.j + 1)); const z = this.pc.filter(o => o.g === s.g).map(o => o.z), lo = Math.min(...z), hi = Math.max(...z); return [0, (lo + hi) / 2 * M, 1.9 + Math.min(free, 3000) * M * 1.35 + (hi - lo) * M * 1.1]; }
     if (s.k === 'sort') return [(this.xa + this.xb) / 2 * M, (this.wz[0] + this.wz[1]) / 2 * M, Math.max(all, (this.wz[1] - this.wz[0] + 500) * M * 1.5)];
     if (s.k === 'take') return [0, 0, wide]; return [(this.xa + this.xb) / 2 * M, (this.zf + this.zb) / 2 * M, all];
   }
   X(s) { return this.x0 + s - this.u.s0; }
+  onStraight(at) { return at > this.u.s0 - 1 && at < this.u.s1 + 1; }
+  // Place and direction of the bar at a cut, also on a hook. y is the turn of the saw.
+  cutAt(at) { const [a, b] = [this.sub(Math.max(0, at - 1), at)[0], this.sub(at, Math.min(this.q.st.len, at + 1)).at(-1)], c = this.sub(at, at)[0]; return {x: c[0] + this.x0, z: -c[1], y: Math.atan2(b[1] - a[1], b[0] - a[0])}; }
+  // How far a piece has moved aside for finished cuts, 60 mm each: along the bar, or outward for a piece cut from a hook.
+  gap(a, b, f) {
+    const o = [0, 0]; for (const s of this.q.steps) { if (s.k !== 'cut') continue; const v = 60 * f(s); if (this.onStraight(s.at)) { if (s.at <= a + .1) o[0] += v; continue; }
+      const l = s.at < this.u.s0; if (l ? b > s.at + .1 : a < s.at - .1) continue; const w = this.cutAt(s.at), d = l ? -1 : 1; o[0] += d * Math.cos(w.y) * v; o[1] -= d * Math.sin(w.y) * v; } return o;
+  }
   baseX(c) { let b = 0; c.g.d.forEach((v, i) => { if (i % 2 === 0 && v > c.g.d[b]) b = i; }); return {b, x: this.x0 + 150 + sum(c.g.d.slice(0, b))}; }
   draw() {
     const M = 1 / 1000, q = this.q; if (!q) return; const k = Math.min(this.N - 1, Math.floor(this.T)), u = Math.min(1, this.T - k), step = q.steps[k], e = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
@@ -103,24 +115,25 @@ class Shop {
     const T3 = pts => pts.map(v => [v[0] * M, v[1] * M, (v[2] || 0) * M]), active = [];
     if (!sorted) { // one bar on the bench, split at finished cuts
       const e0 = [0, ...done.map(s => s.at), q.st.len];
-      for (let i = 0; i < e0.length - 1; i++) { const sh = done.filter(s => s.at <= e0[i] + .1).reduce((a, s) => a + 60 * e((prog(s) - .62) / .3), 0), one = e0.length > 2 && this.pc.find(c => Math.abs(c.s.s0 - e0[i]) < 1 && Math.abs(c.s.s1 - e0[i + 1]) < 1);
-        this.tube(T3(this.sub(e0[i], e0[i + 1]).map(v => [v[0] + this.x0 + sh, -v[1] - (1 - enter) * 1500])), one ? this.colour(one) : this.mat.stock); }
+      for (let i = 0; i < e0.length - 1; i++) { const sh = this.gap(e0[i], e0[i + 1], s => done.includes(s) ? e((prog(s) - .62) / .3) : 0), one = e0.length > 2 && this.pc.find(c => Math.abs(c.s.s0 - e0[i]) < 1 && Math.abs(c.s.s1 - e0[i + 1]) < 1);
+        this.tube(T3(this.sub(e0[i], e0[i + 1]).map(v => [v[0] + this.x0 + sh[0], -v[1] + sh[1] - (1 - enter) * 1500])), one ? this.colour(one) : this.mat.stock); }
     } else this.pc.forEach((c, i) => {
-      const before = this.pc.slice(0, i).length * 60, z = (c.z + (c.zf - c.z) * end) * so; let pts;
+      const gap = this.gap(c.s.s0, c.s.s1, () => 1).map(v => v * (1 - so)), z = (c.z + (c.zf - c.z) * end) * so; let pts;
       if (c.g) {
-        const J = q.steps.filter(s => s.k === 'bend' && s.g === c.g), j = J.findIndex(s => prog(s) < 1), n = J.length, on = j >= 0 && prog(J[j]) > 0, all = J.map(() => 1), none = J.map(() => 0);
-        if (on) { const P = this.pose(c, j, prog(J[j])); pts = P.pts; active.push([c, j, P]); } else if (j > 0) pts = this.place(c, j - 1, J.map((s, i) => i < j ? 1 : 0)); else if (j < 0) pts = this.move(this.place(c, n - 1, all), this.home(c, all), end);
-        else { const s0 = this.X(c.s.s0) + before - (this.x0 + 150), h = this.home(c, none); pts = h.map(v => [v[0] + s0 * (1 - so), v[1]]); }
+        const {J} = c, i = J.findIndex(s => prog(s) < 1), on = i >= 0 && prog(J[i]) > 0;
+        if (on) { const P = this.pose(c, i, prog(J[i])); pts = P.pts; active.push([c, J[i].j, P]); } else if (i > 0) pts = this.place(c, J[i - 1].j, this.made(c, i)); else if (i < 0) pts = this.move(this.place(c, J.at(-1).j, this.made(c, 99)), this.home(c, this.made(c, 99)), end);
+        else { const h = this.home(c, this.made(c, 0)), s0 = this.X(c.s.s0) - (this.x0 + 150); pts = (c.g.pre === undefined ? h.map(v => [v[0] + s0 * (1 - so), v[1]]) : this.move(this.first(c), h, so)).map(v => [v[0] + gap[0], v[1] + gap[1], v[2]]); }
         pts = pts.map(v => [v[0], v[1] + z, v[2]]);
       }
-      else { const straight = !c.s.bent && !c.s.kept && !this.p.asIs, dx = straight ? (this.x0 + 150 - Math.min(...this.sub(c.s.s0, c.s.s1).map(v => v[0] + this.x0))) * so : 0; pts = this.sub(c.s.s0, c.s.s1).map(v => [v[0] + this.x0 + before * (1 - so) + dx, -v[1] + z]); }
+      else { const straight = !c.s.bent && !c.s.kept && !this.p.asIs, dx = straight ? (this.x0 + 150 - Math.min(...this.sub(c.s.s0, c.s.s1).map(v => v[0] + this.x0))) * so : 0; pts = this.sub(c.s.s0, c.s.s1).map(v => [v[0] + this.x0 + gap[0] + dx, -v[1] + z + gap[1]]); }
       this.tube(T3(pts), this.colour(c));
       if ((step.k === 'done' || step.k === 'sort') && so > .9 && (step.k === 'sort' || end > .95) && this.pc.findIndex(d => d.s.use === c.s.use && Math.abs(d.s.len - c.s.len) < 1 && label(this.p, d.s) === label(this.p, c.s)) === i) { const mid = pts[Math.floor(pts.length / 2)], a = pts[0], xm = pts.length === 2 ? (a[0] + mid[0]) / 2 : mid[0]; labs.push([xm * M, .1, mid[1] * M, (c.s.use ? label(this.p, c.s) : reusable(c.s) ? 'Reusable offcut' : 'Scrap') + ', ' + Math.round(c.s.len).toLocaleString('en') + ' mm']); }
     });
     // tools
     const cut = step.k === 'cut'; this.saw.visible = cut;
-    if (cut) { const y = u < .3 ? .75 - e(u / .3) * .33 : u < .62 ? .42 - (u - .3) / .32 * (.2 + this.rad * 2) : .22 + e((u - .62) / .3) * .6; this.saw.position.set(this.X(step.at) * M + (cuts.indexOf(step)) * .06, y, 0); this.disc.rotation.x = this.T * 40; labs.push([this.X(step.at) * M, -.02, .32, step.h]); }
-    this.ring.visible = cut && u < .5; if (this.ring.visible) { this.ring.position.set(this.X(step.at) * M + cuts.indexOf(step) * .06, 0, 0); this.ring.scale.setScalar(this.rad * 1.05); }
+    const at = cut && this.cutAt(step.at), aside = cut ? cuts.filter(s => s !== step && s.at < step.at && this.onStraight(s.at)).length * .06 : 0;
+    if (cut) { const y = u < .3 ? .75 - e(u / .3) * .33 : u < .62 ? .42 - (u - .3) / .32 * (.2 + this.rad * 2) : .22 + e((u - .62) / .3) * .6; this.saw.position.set(at.x * M + aside, y, at.z * M); this.saw.rotation.y = at.y; this.disc.rotation.x = this.T * 40; labs.push([at.x * M, -.02, at.z * M + .32, step.h]); }
+    this.ring.visible = cut && u < .5; if (this.ring.visible) { this.ring.position.set(at.x * M + aside, 0, at.z * M); this.ring.rotation.y = Math.PI / 2 + at.y; this.ring.scale.setScalar(this.rad * 1.05); }
     this.rule.visible = !sorted; this.tools.children.forEach(g => g.visible = false);
     active.forEach(([c, j, P], i) => {
       const {g, man, pin} = this.tool(i), {dir} = c.at[j], d = c.g.d, ang = c.g.angs[j], b = d[2 * j + 1], w = Math.abs(ang) * RAD, R = b / w, side = Math.sign(ang), th = w * P.turn, rp = 42, next = d[dir > 0 ? 2 * j + 2 : 2 * j];

@@ -84,7 +84,7 @@ function sketch(dims, angs, name) {
   return `<svg class="sk" viewBox="0 0 340 210" role="img" aria-label="Shape of ${esc(name)}"><path d="${pathD(pts, f)}"/>${txt}</svg>`;
 }
 function bendCard(g, gi, st) {
-  const rows = g.angs.map((a, j) => { const m = sum(g.d.slice(0, 2 * j + 1)); return `<tr><td>${j + 1}</td><td>${mm(m)}</td><td>${Math.abs(a)}°</td><td>${a > 0 ? 'Left' : 'Right'}</td><td>${mm(2 * g.d[2 * j + 1] / (Math.abs(a) * RAD) - st.dia)}</td><td>${LET[2 * j + 1]} ${mm(g.d[2 * j + 1])}</td></tr>`; }).join('');
+  const rows = g.angs.map((a, j) => { if (j === g.pre) return `<tr><td>${j + 1}</td><td colspan="5" class="l">${Math.abs(a)}°, already on the surplus bar. Do not bend it.</td></tr>`; const m = sum(g.d.slice(0, 2 * j + 1)); return `<tr><td>${j + 1}</td><td>${mm(m)}</td><td>${Math.abs(a)}°</td><td>${a > 0 ? 'Left' : 'Right'}</td><td>${mm(2 * g.d[2 * j + 1] / (Math.abs(a) * RAD) - st.dia)}</td><td>${LET[2 * j + 1]} ${mm(g.d[2 * j + 1])}</td></tr>`; }).join('');
   return `<div class="bend">${sketch(g.d, g.angs, g.code)}<div><h3>${esc(g.code)}, shape ${esc(g.shape)}${nameOf(g.shape) ? ', ' + esc(nameOf(g.shape).replace(/ \(.*\)$/, '').toLowerCase()) : ''}</h3>
   <p class="${g.exact ? 'ok' : 'warn'}" style="margin:0 0 8px">${g.exact ? 'Leg lengths set.' : 'Leg lengths are estimated from the total length. Set them from the shop drawing before bending.'}</p>
   <div class="scroll"><table><tr><th>Bend</th><th>Mark from end, mm</th><th>Turn</th><th>Direction</th><th>Mandrel, mm</th><th>Arc length</th></tr>${rows}</table></div>

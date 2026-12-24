@@ -42,6 +42,8 @@ const cloud = {
     if (this.project && !(await this.settle())) throw Error('Your last change is not saved yet. Check your connection first.');
     const got = await this.fetch(id); if (this.recover) return; this.close(); this.project = this.projects.find(p => p.id === id); localStorage.setItem('rebar-project', id);
     this.take(got); this.ready = true; cur = selD = null; open.clear(); $('gate').hidden = true; $('main').hidden = $('nav').hidden = false; this.say(); render();
+    // Plans made before hooks could be kept get the better cut once.
+    if (S.plan.some(p => keepHooks({...p, ret: undefined}) && !(p.ret && usedBars(p.ret)))) { let n = 0; change(() => { n = keepAll(); }); render(); if (n) toast(`${mm(n)} surplus ${n === 1 ? 'bar now keeps its' : 'bars now keep their'} existing hook, so there is less to bend. Undo is on the Material flow page.`, 12000); }
   },
   async fetch(id) { const {data, error} = await db.rpc('rebar_load_project', {p_id: id}); if (error) throw error; if (!data) throw Error('You no longer have access to this project.'); return data; },
   // Make a loaded project the current state.
