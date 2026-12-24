@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rebar Management</title>
+<meta name="description" content="Match surplus rebar to future shop drawings and reduce waste.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <div class="name">Rebar Management<span id="pName"></span></div>
+    <nav aria-label="Sections" id="nav" hidden>
+      <a href="#flow">Material flow</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
+    </nav>
+    <p id="sync" role="status"></p>
+  </div>
+</header>
+
+<section id="gate" class="wrap view"><p>Opening</p></section>
+
+<main id="main" hidden>
+<section id="v-flow" class="wrap view">
+  <div class="head"><h1>Material flow</h1>
+    <div class="acts"><button id="undo" disabled>Undo</button><button id="addStock">Add surplus</button><button id="addUse">Add utilization</button><button id="retAll">Return reusable offcuts</button></div></div>
+  <div class="ups">
+    <div class="drop" data-as="surplus"><b>1. Surplus</b><span>Drop the order sheet of the bars you already have (Excel or PDF bar list).</span><button data-pick="surplus" class="pri">Upload surplus</button></div>
+    <div class="drop" data-as="needed"><b>2. Future rebar plan</b><span>Drop the bars you will need next: an order sheet in Excel, or a shop drawing PDF with its bar list.</span><button data-pick="needed" class="pri">Upload future plan</button></div>
+  </div>
+  <input id="inFiles" type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,image/*" hidden>
+  <p class="note"><label class="inl"><input id="auto" type="checkbox" checked> Match automatically after every upload, and send reusable offcuts back into surplus</label></p>
+  <p id="busy" role="status" hidden></p><ul id="log"></ul><div id="undef"></div>
+  <div id="balance"></div>
+  <div class="tools">
+    <label>Search<input id="q" type="search" placeholder="Bar code, e.g. W2-24"></label>
+    <label>Diameter<select id="fDia"></select></label>
+    <label>Order by<select id="fSort"><option value="w">Weight, largest first</option><option value="d">Diameter</option><option value="i">Unused weight</option></select></label>
+  </div>
+  <div class="cols heads">
+    <div><h2><i class="k u0"></i>Surplus</h2><label class="inl">From <select id="fFrom"></select></label></div>
+    <div><h2><i class="k u1"></i>Utilized</h2><label class="inl">To <select id="fTo"></select></label></div>
+    <div><h2><i class="k u3"></i>Waste</h2><label class="inl">Show <select id="fWaste"><option value="">All offcuts</option><option value="r">Reusable, not returned</option><option value="s">Scrap</option></select></label></div>
+  </div>
+  <div class="cols thead" aria-hidden="true"><div class="th"></div><div class="th"></div><div class="th"></div></div>
+  <p class="note">Click a shape to change it. A length marked ~ is estimated until you set the shape.</p>
+  <div id="groups"></div>
+  <p class="more"><button id="more">Show more</button></p>
+  <details id="needBox"><summary id="needS"></summary><div class="scroll"><table id="needT"></table></div></details>
+</section>
+
+<section id="v-workshop" class="wrap view" hidden>
+  <div class="head"><h1>Cutting and bending</h1>
+    <div class="acts"><button id="prevP" aria-label="Previous pattern">Previous</button><label class="inl">Pattern <select id="pSel"></select></label><button id="nextP" aria-label="Next pattern">Next</button></div></div>
+  <p id="pSum" class="lead"></p>
+  <div class="shop">
+    <div class="stage">
+      <div id="gl"><p id="glMsg">Loading the 3D view</p></div>
+      <div class="play">
+        <button id="back" aria-label="Previous step">Step back</button><button id="play" class="pri">Play</button><button id="fwd" aria-label="Next step">Step forward</button>
+        <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position in the sequence">
+        <label class="inl">Speed <select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+        <button id="follow" aria-pressed="true">Follow the work</button>
+      </div>
+    </div>
+    <ol id="steps"></ol>
+  </div>
+  <p class="note">Drag to turn, scroll or pinch to zoom. Lengths are to scale; bar thickness is drawn 2.5 times larger so it can be seen.</p>
+  <h2>Cutting layout</h2><div id="cutBox"></div>
+  <h2 id="bendH">Bending schedule</h2><div id="bendBox"></div>
+  <h2>Workshop rules for this bar</h2><ul id="rules"></ul>
+</section>
+
+<section id="v-drawings" class="wrap view" hidden>
+  <div class="head"><h1>Shop drawings</h1><div class="acts"><button id="addDrw" class="pri">Add drawing</button></div></div>
+  <p class="lead">Each utilized bar belongs to a shop drawing. Attach the PDF to its row: the bar list in it is read and planned automatically, and the drawing opens beside its bars.</p>
+  <div class="drw"><div class="scroll"><table id="drwT"></table></div><aside id="drwView"></aside></div>
+  <input id="file" type="file" accept="application/pdf,image/*" hidden>
+</section>
+
+<section id="v-specification" class="wrap view" hidden>
+  <div class="head"><h1>Shape specification</h1><div class="acts"><button id="undo2">Undo</button><button id="stdS">Restore standard shapes</button><button id="newS" class="pri">Define new shape</button></div></div>
+  <p class="lead">Every shape the site knows. A change here applies to all bars with that shape, and they are matched again.</p>
+  <div id="specG"></div>
+</section>
+
+<section id="v-statistics" class="wrap view" hidden>
+  <div class="head"><h1 id="stTitle">Statistics</h1></div>
+  <div id="kpis"></div>
+  <div class="two">
+    <div><h2>Where the surplus went, by diameter</h2><div class="legend" id="lg"></div><div id="cDia"></div></div>
+    <div><h2>Utilized weight by shop drawing</h2><div id="cEl"></div></div>
+  </div>
+  <div class="two">
+    <div><h2>Offcuts by length</h2><div id="cBand"></div></div>
+    <div><h2>How the bars are reused</h2><div id="cOp"></div></div>
+  </div>
+  <div class="two">
+    <div><h2>Reuse cycles</h2><div class="scroll"><table id="cyc"></table></div></div>
+    <div><h2>Largest stock with no use yet</h2><div class="scroll"><table id="idle"></table></div></div>
+  </div>
+  <h2>Assumptions</h2>
+  <div class="tools">
+    <label>Steel price, Rp per kg<input id="price" type="number" min="0" step="50"></label>
+    <label>Scrap price, Rp per kg<input id="scrapP" type="number" min="0" step="50"></label>
+    <label>Shortest reusable offcut, mm<input id="minR" type="number" min="100" step="50"></label>
+  </div>
+</section>
+
+<section id="v-project" class="wrap view" hidden></section>
+</main>
+
+<dialog id="dlg"><form id="dlgF" method="dialog"></form></dialog>
+<div id="toast" role="status"></div><div id="tip" hidden></div>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="config.js"></script>
+<script src="model.js"></script>
+<script src="shop3d.js"></script>
+<script src="cloud.js"></script>
+<script src="project.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

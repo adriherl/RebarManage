@@ -1,0 +1,23 @@
+{
+  "name": "rebar-management",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/e2e.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@supabase/supabase-js": "2.121.0",
+    "pdfjs-dist": "3.11.174",
+    "three": "0.128.0",
+    "xlsx": "0.18.5"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}
