@@ -38,7 +38,7 @@ function legs(shape, len, dia, code) {
   if (k && Math.abs(sum(k) - len) < 3 && (!a || k.length === 2 * a.length + 1)) return {d: k, exact: true};
   if (!a || !a.length) return {d: [len], exact: shape === 'E'};
   const b = a.map(x => arc(dia, x)); let h, d, exact = false;
-  if (!isBase(shape) && a.length > 1) { const n = a.length + 1, w = (len - sum(b)) / n; d = []; for (let i = 0; i < n; i++) { d.push(Math.round(w)); if (b[i]) d.push(b[i]); } d[d.length - 1] = len - sum(d.slice(0, -1)); }
+  if (a.length > 1 && (!isBase(shape) || (a.length > 2 && shape !== 'B'))) { const n = a.length + 1, w = (len - sum(b)) / n; d = []; for (let i = 0; i < n; i++) { d.push(Math.round(w)); if (b[i]) d.push(b[i]); } d[d.length - 1] = len - sum(d.slice(0, -1)); }
   else if (shape === 'A' && isBase('A')) { h = dia === 36 && /^C4-1/.test(code || '') ? 219 : hook(dia); d = [len - b[0] - h, b[0], h]; exact = /^(W3-17|C4-1)-/.test(code || '') && dia === 36; }
   else if (shape === 'B') { const k = 6 * dia, w = (len - sum(b) - 2 * k) / 4; d = [k, b[0], w, b[1], w, b[2], w, b[3], w, b[4], k]; d = d.map(Math.round); d[10] = len - sum(d.slice(0, 10)); }
   else if (a.length === 1) d = [hook(dia), b[0], len - b[0] - hook(dia)];
@@ -231,8 +231,8 @@ function setShape(old, name, a, sample, text) {
 function dropShape(k) { delete S.shapes[k]; delete S.sample[k]; delete S.names[k]; if (BASE[k] && !S.removed.includes(k)) S.removed.push(k); syncShapes(); }
 
 // 2D centreline. dims alternate straight, arc, straight. t[i] is how far bend i is made (0 to 1).
-function path(dims, angs, t) {
-  const n = angs.length; let b = 0; dims.forEach((v, i) => { if (i % 2 === 0 && v > dims[b]) b = i; });
+function path(dims, angs, t, base) {
+  let b = base ?? 0; if (base === undefined) dims.forEach((v, i) => { if (i % 2 === 0 && v > dims[b]) b = i; });
   const walk = (x, y, h, i, dir) => {
     const pts = []; const go = l => { x += l * Math.cos(h); y += l * Math.sin(h); pts.push([x, y]); };
     for (let k = i; dir > 0 ? k < dims.length : k >= 0; k += dir) {
