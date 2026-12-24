@@ -15,7 +15,7 @@
   <div class="wrap bar">
     <div class="name">Rebar Management<span id="pName"></span></div>
     <nav aria-label="Sections" id="nav" hidden>
-      <a href="#flow">Material flow</a><a href="#reuse">Reusable waste</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
+      <a href="#flow">Material flow</a><a href="#unused">Not used yet</a><a href="#reuse">Reusable waste</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
     </nav>
     <p id="sync" role="status"></p>
   </div>
@@ -50,6 +50,19 @@
   <div id="groups"></div>
   <p class="more"><button id="more">Show more</button></p>
   <details id="needBox"><summary id="needS"></summary><div class="scroll"><table id="needT"></table></div></details>
+</section>
+
+<section id="v-unused" class="wrap view" hidden>
+  <div class="head"><h1>Not used yet</h1></div>
+  <p class="lead">Surplus bars that no shop drawing uses so far. Upload a new future plan to match them, or find a use for one bar here.</p>
+  <div id="nSum" class="sums"></div>
+  <div class="tools">
+    <label>Diameter<select id="nDia"><option value="">All</option></select></label>
+    <label>Source<select id="nSrc"><option value="">All sources</option></select></label>
+    <label>Minimum straight length, mm<input id="nMin" type="number" min="0" step="100"></label>
+    <label>Order by<select id="nSort"><option value="w">Weight, largest first</option><option value="l">Length, longest first</option><option value="d">Diameter</option></select></label>
+  </div>
+  <div class="scroll"><table id="nT"></table></div><p id="nNone" class="empty"></p>
 </section>
 
 <section id="v-reuse" class="wrap view" hidden>

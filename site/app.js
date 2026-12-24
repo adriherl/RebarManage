@@ -145,6 +145,18 @@ function reuse() {
 }
 ['rShow', 'rDia', 'rMin'].forEach(i => $(i).oninput = reuse);
 
+/* ---------- not used yet ---------- */
+function unused() {
+  const all = idleBars(), dia = $('nDia').value, src = $('nSrc').value, min = +$('nMin').value || 0, sort = $('nSort').value, off = offcuts().filter(o => o.free);
+  $('nDia').innerHTML = opt('', 'All') + [...new Set(all.map(x => x.s.dia))].sort((a, b) => a - b).map(d => opt(d, 'D' + d, String(d) === dia)).join('');
+  $('nSrc').innerHTML = opt('', 'All sources') + [...new Set(all.map(x => x.s.from))].map(f => opt(f, f, f === src)).join('');
+  const L = all.filter(x => (!dia || x.s.dia == dia) && (!src || x.s.from === src) && x.len >= min).sort((a, b) => sort === 'l' ? b.len - a.len : sort === 'd' ? a.s.dia - b.s.dia || b.len - a.len : b.w - a.w);
+  $('nSum').innerHTML = `<div><b>${mm(sum(all.map(x => x.n)))}</b>surplus bars not used, ${wt(sum(all.map(x => x.w)))}</div><div><b>${mm(sum(off.map(o => o.free)))}</b>reusable offcuts not used, ${wt(sum(off.map(o => kg(o.dia, o.len, o.free))))}<br><a href="#reuse">See Reusable waste</a></div>`; $('nSum').hidden = !S.stock.length;
+  $('nT').innerHTML = '<tr><th>Bar</th><th class="l">Shape</th><th>Dia</th><th>Length, mm</th><th>Not used pcs</th><th>Weight</th><th class="l">Why it has no use yet</th><th class="l">Next step</th></tr>' + L.map(({s, n, w, len, why}) => `<tr><td><b>${esc(s.code)}</b><br><span class="ok">${esc(s.from)}</span></td><td class="l">${glyph(s.shape, s.dims)}</td><td>${s.dia}</td><td><b>${mm(s.len)}</b>${s.dims.length > 1 ? `<br><span class="ok">${mm(len)} straight</span>` : ''}</td><td>${mm(n)} of ${mm(s.qty)}</td><td>${wt(w)}</td><td class="l">${esc(why)}</td><td class="l"><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
+  $('nT').hidden = !L.length; $('nNone').hidden = !!L.length; $('nNone').textContent = all.length ? 'No bars match these filters.' : S.stock.length ? 'All surplus bars have a use.' : 'No surplus yet. Upload it on the Material flow page.';
+}
+['nDia', 'nSrc', 'nMin', 'nSort'].forEach(i => $(i).oninput = unused);
+
 /* ---------- statistics ---------- */
 function stats() {
   if (!S.stock.length) { $('stTitle').textContent = 'No surplus uploaded yet'; ['kpis', 'lg', 'cDia', 'cEl', 'cBand', 'cOp', 'cyc', 'idle'].forEach(i => $(i).innerHTML = ''); return; }
@@ -475,7 +487,7 @@ $('more').onclick = () => { shown += 15; flow(); };
 ['q', 'fDia', 'fSort', 'fFrom', 'fTo', 'fWaste'].forEach(i => $(i).oninput = () => { shown = 12; flow(); });
 addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tip]'), p = $('tip'); p.hidden = !t; if (t) { p.textContent = t.dataset.tip; p.style.left = Math.min(innerWidth - p.offsetWidth - 8, e.clientX + 12) + 'px'; p.style.top = e.clientY + 16 + 'px'; } });
 new MutationObserver(() => shop?.theme()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => shop?.theme());
-const V = {flow, reuse, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
+const V = {flow, unused, reuse, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
 function render() { if (!cloud.ready) return; const v = V[location.hash.slice(1)] ? location.hash.slice(1) : 'flow'; for (const k in V) $('v-' + k).hidden = k !== v; document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (shop && v !== 'workshop') shop.playing = false; V[v](); }
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 cloud.start();

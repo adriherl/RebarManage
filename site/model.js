@@ -86,6 +86,18 @@ function offcuts() {
   }
   return [...out.values()].sort((a, b) => a.dia - b.dia || b.len - a.len);
 }
+// Received bars with pieces left, and why the rest of the plan cannot use them. Offcuts are listed by offcuts().
+function idleBars() {
+  const need = S.needs.filter(n => openQty(n) > 0).sort((a, b) => a.len - b.len), num = v => Math.round(v).toLocaleString('en');
+  return S.stock.filter(s => !s.parent && left(s) > 0).map(s => {
+    const L = need.filter(n => n.dia === s.dia), len = usable(s).len, fit = L.filter(n => n.len <= len + .5).pop(); let why;
+    if (!L.length) why = `The plan needs no more D${s.dia} bars.`;
+    else if (s.shape !== 'E' && s.dims.length === 1) why = `Its shape ${s.shape} is not defined yet, so the straight length is unknown.`;
+    else if (fit) why = `Long enough for ${fit.code}, which is still open. Press Find a use.`;
+    else why = `Too short. The shortest open D${s.dia} bar is ${L[0].code}, ${num(L[0].len)} mm, which is ${num(L[0].len - len)} mm longer${L[0].len * .96 <= len ? ". Using it needs the engineer's approval." : '.'}`;
+    return {s, n: left(s), w: kg(s.dia, s.len, left(s)), len, why};
+  });
+}
 function totals() {
   const o = {sur: 0, use: 0, ret: 0, scr: 0, idle: 0, again: 0, done: 0, dia: {}, el: {}, op: {}, cyc: {}};
   const D = d => o.dia[d] ??= {use: 0, ret: 0, scr: 0, idle: 0}, C = c => o.cyc[c] ??= {sur: 0, use: 0, ret: 0, scr: 0, idle: 0};
