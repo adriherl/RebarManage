@@ -29,10 +29,10 @@ create index rebar_members_user on public.rebar_members (user_id);
 create table public.rebar_invites (
   project_id uuid not null references public.rebar_projects on delete cascade,
   email text not null check (email = lower(email) and email like '%_@_%'),
+  token uuid not null unique default gen_random_uuid(),   -- the secret part of the invite link
   created_at timestamptz not null default now(),
   primary key (project_id, email)
 );
-create index rebar_invites_email on public.rebar_invites (email);
 
 -- The website keeps each record in `data`. The other columns are read from it, for filtering and reports.
 create table public.rebar_surplus (
@@ -92,14 +92,14 @@ create policy "members read their project" on public.rebar_projects for select t
 create policy "members save their project" on public.rebar_projects for update to authenticated using (rebar_private.is_member(id)) with check (rebar_private.is_member(id));
 create policy "members see their team" on public.rebar_members for select to authenticated using (rebar_private.is_member(project_id));
 create policy "owner removes others" on public.rebar_members for delete to authenticated using (rebar_private.is_owner(project_id) and role <> 'owner');
-create policy "members see invites" on public.rebar_invites for select to authenticated using (rebar_private.is_member(project_id));
+create policy "owner sees invites" on public.rebar_invites for select to authenticated using (rebar_private.is_owner(project_id));
 create policy "owner invites" on public.rebar_invites for insert to authenticated with check (rebar_private.is_owner(project_id));
 create policy "owner cancels invites" on public.rebar_invites for delete to authenticated using (rebar_private.is_owner(project_id));
 
 revoke all on public.rebar_projects, public.rebar_members, public.rebar_invites, public.rebar_surplus, public.rebar_needs, public.rebar_cutting_plan, public.rebar_drawings from anon, authenticated;
 grant select, update on public.rebar_projects to authenticated;
 grant select, delete on public.rebar_members to authenticated;
-grant select, insert, delete on public.rebar_invites to authenticated;
+grant select, insert (project_id, email), delete on public.rebar_invites to authenticated;
 
 do $$ declare t text; begin
   foreach t in array array['rebar_surplus', 'rebar_needs', 'rebar_cutting_plan', 'rebar_drawings'] loop
@@ -120,14 +120,14 @@ begin
   return n;
 end $$;
 
--- Turns invites for the signed-in, confirmed email address into memberships.
-create function public.rebar_accept_invites() returns void language plpgsql security definer set search_path = '' as $$
-declare e text;
+-- Joins the project of an invite link. The link alone is not enough: it works once, and only for the invited email address.
+create function public.rebar_accept_invite(p_token uuid) returns uuid language plpgsql security definer set search_path = '' as $$
+declare e text; p uuid;
 begin
-  select lower(email) into e from auth.users where id = auth.uid() and email_confirmed_at is not null;
-  if e is null then return; end if;
-  insert into public.rebar_members (project_id, user_id, email) select project_id, auth.uid(), e from public.rebar_invites where email = e on conflict do nothing;
-  delete from public.rebar_invites where email = e;
+  select lower(email) into e from auth.users where id = auth.uid();
+  delete from public.rebar_invites where token = p_token and email = e returning project_id into p;
+  if p is not null then insert into public.rebar_members (project_id, user_id, email) values (p, auth.uid(), e) on conflict do nothing; end if;
+  return p;
 end $$;
 
 create function public.rebar_load_project(p_id uuid) returns jsonb language sql stable security invoker set search_path = '' as $$
@@ -160,8 +160,8 @@ begin
   return v;
 end $$;
 
-revoke all on function public.rebar_create_project(text, text), public.rebar_accept_invites(), public.rebar_load_project(uuid), public.rebar_save_project(uuid, bigint, jsonb, jsonb) from public, anon;
-grant execute on function public.rebar_create_project(text, text), public.rebar_accept_invites(), public.rebar_load_project(uuid), public.rebar_save_project(uuid, bigint, jsonb, jsonb) to authenticated;
+revoke all on function public.rebar_create_project(text, text), public.rebar_accept_invite(uuid), public.rebar_load_project(uuid), public.rebar_save_project(uuid, bigint, jsonb, jsonb) from public, anon;
+grant execute on function public.rebar_create_project(text, text), public.rebar_accept_invite(uuid), public.rebar_load_project(uuid), public.rebar_save_project(uuid, bigint, jsonb, jsonb) to authenticated;
 
 -- ---------- shop drawing files: private, stored as <project id>/<drawing id> ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

@@ -14,7 +14,7 @@ It is a plain HTML, CSS and JavaScript site on Vercel. Supabase holds the data, 
 
 1. Run the file in `supabase/migrations/` on the Supabase project.
 2. In Vercel, import this repository and set two environment variables: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Never use the secret key: it would become public, and the build refuses it.
-3. In Supabase, under Authentication, URL Configuration, add the website address to the allowed redirect URLs. Keep "Confirm email" switched on, because project invites rely on confirmed addresses.
+3. In Supabase, under Authentication, URL Configuration, add the website address to the allowed redirect URLs.
 
 ## Work on it
 

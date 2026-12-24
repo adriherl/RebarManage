@@ -13,6 +13,7 @@ const cloud = {
     document.addEventListener('visibilitychange', () => document.hidden || this.refresh());
     addEventListener('online', () => { this.wait = 0; this.dirty ? this.flush() : this.refresh(); });
     setInterval(() => document.hidden || this.refresh(), 20000);
+    const link = new URLSearchParams(location.search).get('join'); if (link) { localStorage.setItem('rebar-join', link); history.replaceState(null, '', location.pathname + location.hash); }
     if (!db) return gate('setup');
     let first = true;
     db.auth.onAuthStateChange((event, session) => setTimeout(() => { // supabase-js must not be called inside this callback
@@ -27,8 +28,9 @@ const cloud = {
   async enter() {
     gate('loading');
     try {
-      const a = await db.rpc('rebar_accept_invites'); if (a.error) throw a.error;
-      await this.list(); if (this.recover) return; const last = localStorage.getItem('rebar-project');
+      const link = localStorage.getItem('rebar-join'); let joined = null;
+      if (link) { const a = await db.rpc('rebar_accept_invite', {p_token: link}); if (a.error && a.error.code !== '22P02') throw a.error; joined = a.data; localStorage.removeItem('rebar-join'); toast(joined ? 'You joined the project.' : 'This invite link was already used, or it is for another email address.', 9000); }
+      await this.list(); if (this.recover) return; const last = joined || localStorage.getItem('rebar-project');
       const p = this.projects.find(p => p.id === last) || this.projects[0]; p ? await this.open(p.id) : gate('first');
     } catch (e) { console.error(e); gate('failed', e); }
   },
