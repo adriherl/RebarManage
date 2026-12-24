@@ -72,6 +72,20 @@ const isBack = (p, w) => !!p.ret && !w.bent && Math.round(w.len) === stock(p.ret
 const label = (p, s) => s.use ? [...new Set(s.t.map(i => p.to[i][0]))].join(', ') : '';
 const shapeOf = dims => dims.length === 1 ? 'E' : dims.length === 3 ? 'A' : 'C';
 
+// Every offcut long enough to use again, returned (with stock rows in `back`) or still waiting to be returned.
+// Equal offcuts of the same bar share one entry.
+function offcuts() {
+  const out = new Map(), add = (p, src, b, len, qty, free, used) => {
+    const k = [src.id, Math.round(len), !!b].join(), o = out.get(k); if (!o) return out.set(k, {p, src, back: b ? [b] : null, dia: src.dia, len, qty, free, used});
+    o.qty += qty; o.free += free; o.used.push(...used); if (b) o.back.push(b);
+  };
+  for (const p of S.plan) {
+    const src = stock(p.src); if (!src) continue; const b = p.ret && stock(p.ret);
+    if (b) add(p, src, b, b.len, b.qty, left(b), S.plan.filter(x => x.src === b.id));
+    else if (!p.ret) for (const w of wastes(p)) if (reusable(w)) add(p, src, null, w.len, p.bars, p.bars, []);
+  }
+  return [...out.values()].sort((a, b) => a.dia - b.dia || b.len - a.len);
+}
 function totals() {
   const o = {sur: 0, use: 0, ret: 0, scr: 0, idle: 0, again: 0, done: 0, dia: {}, el: {}, op: {}, cyc: {}};
   const D = d => o.dia[d] ??= {use: 0, ret: 0, scr: 0, idle: 0}, C = c => o.cyc[c] ??= {sur: 0, use: 0, ret: 0, scr: 0, idle: 0};

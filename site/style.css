@@ -127,3 +127,5 @@ summary{cursor:pointer;font-size:18px;font-weight:600;padding:14px 0}#needBox{bo
 #sync{margin:0 0 14px auto;font-size:14px;color:#bccad8}#sync.bad{color:#ffb59a;font-weight:600}
 .gate,.stack{display:grid;gap:14px;max-width:420px}.gate{padding-block:clamp(8px,6vh,64px)}.gate p{margin:0}.gate label,.stack label{display:grid;gap:4px;font-size:14px;color:var(--mut)}.gate input,.stack input{color:var(--ink);width:100%}.gate .pri,.stack .pri{justify-self:start}.alt{display:flex;flex-wrap:wrap;gap:8px 24px}
 .line{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.line button{flex:none}#team{margin-bottom:18px}
+/* reusable waste */
+.sums{display:flex;flex-wrap:wrap;gap:16px 48px;padding:16px 0;border-block:1px solid var(--ink);font-size:15px;color:var(--mut)}.sums b{display:block;font-size:28px;line-height:1.15;font-weight:600;color:var(--ink)}#rT td{vertical-align:top}#rT td:nth-child(6){min-width:220px}#rT .acts{flex-wrap:nowrap}#rT .sm{white-space:nowrap}

@@ -15,7 +15,7 @@
   <div class="wrap bar">
     <div class="name">Rebar Management<span id="pName"></span></div>
     <nav aria-label="Sections" id="nav" hidden>
-      <a href="#flow">Material flow</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
+      <a href="#flow">Material flow</a><a href="#reuse">Reusable waste</a><a href="#workshop">Cutting and bending</a><a href="#drawings">Shop drawings</a><a href="#specification">Specification</a><a href="#statistics">Statistics</a><a href="#project">Project</a>
     </nav>
     <p id="sync" role="status"></p>
   </div>
@@ -50,6 +50,18 @@
   <div id="groups"></div>
   <p class="more"><button id="more">Show more</button></p>
   <details id="needBox"><summary id="needS"></summary><div class="scroll"><table id="needT"></table></div></details>
+</section>
+
+<section id="v-reuse" class="wrap view" hidden>
+  <div class="head"><h1>Reusable waste</h1></div>
+  <p class="lead" id="rNote"></p>
+  <div id="rSum" class="sums"></div>
+  <div class="tools">
+    <label>Show<select id="rShow"><option value="free">Available now</option><option value="used">Already reused</option><option value="">All</option></select></label>
+    <label>Diameter<select id="rDia"><option value="">All</option></select></label>
+    <label>Minimum length, mm<input id="rMin" type="number" min="0" step="100"></label>
+  </div>
+  <div class="scroll"><table id="rT"></table></div><p id="rNone" class="empty"></p>
 </section>
 
 <section id="v-workshop" class="wrap view" hidden>

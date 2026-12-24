@@ -130,6 +130,21 @@ async function preview(d) {
 $('file').onchange = async e => { const f = e.target.files[0], id = $('file').dataset.id; e.target.value = ''; if (!f) return; selD = id; await intake([f], {el: S.drawings.find(d => d.id === id).title}); };
 $('addDrw').onclick = () => { ask(`<h2>Add shop drawing</h2><div class="f"><label class="wide">Title<input id="dT" required placeholder="e.g. Inner wall W2-3"></label><label class="wide">Number and revision<input id="dN"></label></div><div class="acts"><button value="no" formnovalidate>Cancel</button><button value="yes" class="pri">Add drawing</button></div>`, () => { const t = $('dT').value.trim(); if (!t) return false; if (S.drawings.some(d => d.title === t)) { toast('A drawing with that title already exists.'); return false; } const id = 'D' + Date.now(); commit(() => S.drawings.push({id, title: t, no: $('dN').value.trim(), file: ''})); selD = id; drawings(); }); };
 
+/* ---------- reusable waste ---------- */
+function reuse() {
+  const all = offcuts(), f = $('rShow').value, dia = $('rDia').value, min = +$('rMin').value || 0, w = (o, n) => kg(o.dia, o.len, n), keep = $('rDia').value;
+  $('rDia').innerHTML = opt('', 'All') + [...new Set(all.map(o => o.dia))].map(d => opt(d, 'D' + d, String(d) === keep)).join('');
+  const L = all.filter(o => (f === 'free' ? o.free > 0 : f === 'used' ? o.free < o.qty : true) && (!dia || o.dia == dia) && o.len >= min);
+  const n = sum(all.map(o => o.free)), used = sum(all.map(o => o.qty - o.free));
+  $('rSum').innerHTML = [[mm(n), `pieces available, ${wt(sum(all.map(o => w(o, o.free))))}`], [mm(used), `pieces already reused, ${wt(sum(all.map(o => w(o, o.qty - o.free))))}`]].map(([b, t]) => `<div><b>${b}</b>${t}</div>`).join(''); $('rSum').hidden = !all.length;
+  $('rT').innerHTML = '<tr><th>Offcut from</th><th>Dia</th><th>Length, mm</th><th>Available pcs</th><th>Available weight</th><th class="l">Already used for</th><th class="l">Next step</th></tr>' + L.map(o => {
+    const uses = o.used.flatMap(p => p.to.map(t => `${mm(t[2])} pcs ${esc(t[0])}, ${esc(t[1])}`));
+    return `<tr><td><b>${esc(o.src.code)}</b><br><span class="ok">${esc(o.src.from)}, ${mm(o.src.len)} mm bar</span></td><td>${o.dia}</td><td><b>${mm(o.len)}</b></td><td>${mm(o.free)} of ${mm(o.qty)}</td><td>${wt(w(o, o.free))}</td><td class="l">${uses.join('<br>') || '<span class="ok">Not used yet</span>'}</td><td class="l"><span class="acts">${o.free ? o.back ? `<button class="sm" data-assign="${o.back.filter(b => left(b) > 0).map(b => b.id)}">Find a use</button>` : `<button class="sm" data-back="${o.src.id},${Math.round(o.len)}">Return to surplus</button>` : ''}<button class="sm" data-shop="${o.p.id}">See how it is cut</button></span></td></tr>`; }).join('');
+  $('rT').hidden = !L.length; $('rNone').hidden = !!L.length; $('rNone').textContent = all.length ? 'No offcuts match these filters.' : `No reusable offcuts yet. They appear here once surplus is matched to a plan and at least ${mm(S.minR)} mm of straight bar is left over.`;
+  $('rNote').textContent = `Straight offcuts of ${mm(S.minR)} mm or longer. You can change this limit on the Statistics page. Bars that are planned but not cut yet are included.`;
+}
+['rShow', 'rDia', 'rMin'].forEach(i => $(i).oninput = reuse);
+
 /* ---------- statistics ---------- */
 function stats() {
   if (!S.stock.length) { $('stTitle').textContent = 'No surplus uploaded yet'; ['kpis', 'lg', 'cDia', 'cEl', 'cBand', 'cOp', 'cyc', 'idle'].forEach(i => $(i).innerHTML = ''); return; }
@@ -152,7 +167,7 @@ function stats() {
 
 /* ---------- entry forms ---------- */
 let onYes = null;
-function ask(html, yes) { ed = null; $('dlgF').innerHTML = html; onYes = yes; if (!$('dlg').open) $('dlg').showModal(); }
+function ask(html, yes) { ed = null; $('dlgF').oninput = null; $('dlgF').innerHTML = html; onYes = yes; if (!$('dlg').open) $('dlg').showModal(); }
 $('dlgF').onsubmit = e => { if (e.submitter?.value === 'yes' && onYes?.() === false) e.preventDefault(); };
 const DIAS = Object.keys(DATA.uw);
 const barFields = (dia, v = {}) => `<label>Bar code<input id="eCode" required value="${esc(v.code || '')}" placeholder="e.g. W3-20a"></label><label>Diameter<select id="eDia">${DIAS.map(d => opt(d, 'D' + d, d == dia)).join('')}</select></label><label>Quantity<input id="eQty" type="number" min="1" value="${v.qty || 10}"></label>`;
@@ -307,8 +322,8 @@ function verdict(r, c) {
 }
 const nearTxt = c => c.near ? ` ${c.near.s.code} is only ${mm(c.near.by)} mm short; using it needs the engineer's approval.` : '';
 function addUse(mode = 'one', only = '') {
-  const s0 = only && stock(only), keepD = $('eDrw')?.value, dfl = s0 ? S.needs.map(n => [n.code, n.el, n.dia, n.shape, n.len, n.qty]).filter(d => d[2] === s0.dia && ANG[d[3]] && d[4] <= usable(s0).len).sort((a, b) => b[4] - a[4])[0] : null; let plan = [];
-  const free = () => S.stock.filter(s => (!only || s.id === only)).map(s => ({s, n: left(s)})).filter(x => x.n > 0);
+  const ids = only ? only.split(',') : [], s0 = only && stock(ids[0]), keepD = $('eDrw')?.value, dfl = s0 ? S.needs.map(n => [n.code, n.el, n.dia, n.shape, n.len, n.qty]).filter(d => d[2] === s0.dia && ANG[d[3]] && d[4] <= usable(s0).len).sort((a, b) => b[4] - a[4])[0] : null; let plan = [];
+  const free = () => S.stock.filter(s => (!only || ids.includes(s.id))).map(s => ({s, n: left(s)})).filter(x => x.n > 0);
   const shape = dfl ? dfl[3] : 'E', d0 = dfl ? legs(dfl[3], dfl[4], dfl[2], dfl[0]).d : null;
   ask(`<h2>${only ? 'Find a use for ' + esc(s0.code) : 'Add utilization'}</h2><p class="ok" style="margin:0">Enter the bar the shop drawing asks for. The check picks the surplus bars that leave the least waste.</p>${tabs(mode, 'One bar', 'From Excel')}<div class="f"><label class="wide">Shop drawing<input id="eDrw" list="dl" required value="${esc(keepD || $('fTo').value || '')}" placeholder="Pick one or type a new title"></label><datalist id="dl">${S.drawings.map(d => opt(d.title, d.no)).join('')}</datalist></div>` + (mode === 'one' ? `<div class="f">${barFields(s0?.dia || 36, dfl ? {code: dfl[0], qty: dfl[5]} : {})}</div><div id="ed"></div>` : many('bar code, diameter, shape, total length, quantity, drawing (optional). Copy the header row too if you have leg columns a, b, c')) + `<div id="res" role="status"></div><div class="acts"><button value="no" formnovalidate>Cancel</button><button value="yes" class="pri" id="eOk" disabled>Add to plan</button></div>`, () => {
     if (!plan.length && (only || (mode === 'one' ? !readBar().ok || !readBar().code : !parse($('eText').value).some(r => !r.bad)))) return false; const el = $('eDrw').value.trim(); if (!el && (mode === 'one' || parse($('eText').value).some(r => !r.bad && !r.el))) { $('eDrw').focus(); toast('Choose a shop drawing first.'); return false; }
@@ -434,6 +449,7 @@ const clearAll = () => ask(`<h2>Clear all bars and drawings?</h2><p>This removes
 addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, P = id => S.plan.find(p => p.id === id);
   if (d.ret) commit(() => giveBack(P(d.ret)), 'Offcut returned. It is now surplus for the next cycle.');
+  else if (d.back) { const [id, len] = d.back.split(','); commit(() => S.plan.filter(p => p.src === id && !p.ret && wastes(p).some(w => reusable(w) && Math.round(w.len) === +len)).forEach(giveBack), 'Offcuts returned. They are now surplus for the next cycle.'); }
   else if (d.shop) { cur = d.shop; location.hash = 'workshop'; }
   else if (d.open) { open.add(d.open); flow(); }
   else if (d.assign) addUse('one', d.assign);
@@ -459,7 +475,7 @@ $('more').onclick = () => { shown += 15; flow(); };
 ['q', 'fDia', 'fSort', 'fFrom', 'fTo', 'fWaste'].forEach(i => $(i).oninput = () => { shown = 12; flow(); });
 addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tip]'), p = $('tip'); p.hidden = !t; if (t) { p.textContent = t.dataset.tip; p.style.left = Math.min(innerWidth - p.offsetWidth - 8, e.clientX + 12) + 'px'; p.style.top = e.clientY + 16 + 'px'; } });
 new MutationObserver(() => shop?.theme()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']}); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => shop?.theme());
-const V = {flow, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
+const V = {flow, reuse, workshop, drawings, specification: spec, statistics: stats, project: () => projectPage()};
 function render() { if (!cloud.ready) return; const v = V[location.hash.slice(1)] ? location.hash.slice(1) : 'flow'; for (const k in V) $('v-' + k).hidden = k !== v; document.querySelectorAll('nav a').forEach(a => a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); if (shop && v !== 'workshop') shop.playing = false; V[v](); }
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 cloud.start();
