@@ -19,7 +19,7 @@ const hook = d => d === 36 ? 619 : d === 40 ? 560 : 12 * d;
 const sum = a => a.reduce((x, y) => x + y, 0);
 
 const LISTS = ['stock', 'needs', 'plan', 'drawings'];
-const blank = () => ({stock: [], plan: [], drawings: [], needs: [], log: [], auto: true, legs: {}, shapes: {}, names: {}, sample: {}, removed: [], price: 0, scrapP: 0, minR: 1000, good: {}, n: 1});
+const blank = () => ({stock: [], plan: [], drawings: [], needs: [], log: [], auto: true, legs: {}, shapes: {}, names: {}, sample: {}, removed: [], price: 0, scrapP: 0, good: {}, n: 1});
 let S = blank();
 // Shapes the user defined live in S.shapes as a list of bend angles, and join the built-in ones.
 function syncShapes() { S.shapes ??= {}; S.names ??= {}; S.sample ??= {}; S.removed ??= []; for (const k in ANG) delete ANG[k]; for (const k in BASE) if (!S.removed.includes(k)) ANG[k] = BASE[k].slice(); Object.assign(ANG, S.shapes); }
@@ -83,7 +83,7 @@ const stays = p => p.cuts && (!p.keep || (!(p.done > 0) && !rets(p).some(id => u
 // Choose the hooks again after a shape has changed.
 function redoHooks(p) {
   if (!p.keep) return void keepHooks(p); delete p.keep;
-  p.op = 'Cut off bent end, cut straight leg' + (p.to.some(t => t[4] !== 'E') ? ', then bend' : ''); if (!keepHooks(p)) syncBack(p);
+  p.op = 'Cut from the straight leg' + (p.to.some(t => t[4] !== 'E') ? ', then bend' : ''); if (!keepHooks(p)) syncBack(p);
 }
 function keepAll() { let n = 0; for (const p of S.plan) if (keepHooks(p)) n += p.bars; return n; }
 // Where every cut falls on one stock bar, and what each piece becomes.
@@ -95,12 +95,15 @@ function segs(p, st = stock(p.src)) {
   const u = usable(st), d = st.dims, ang = angsOf(st.shape, d); let x = u.s0;
   const kl = p.keep?.find(k => k.side === 'l'), kr = p.keep?.find(k => k.side === 'r'), hold = k => ({use: true, t: [k.to], hook: k, kept: (ANG[p.to[k.to][4]] || []).length < 2}), run = k => p.cuts[k.cut] - k.h - k.b;
   if (kl) { const a = u.s0 - kl.b - kl.h; waste(0, a); x = u.s0 + run(kl); put(a, x, hold(kl)); }
+  else if (u.s0 && !p.split && (kr || u.i === d.length - 1)) { // what is left over stays on the bent end: no cut that only divides scrap
+    x = u.s1 - sum(p.cuts) + (kr ? p.cuts[kr.cut] - run(kr) : 0); waste(0, x, [...d.slice(0, u.i), x - u.s0], ang.slice(0, u.i / 2));
+  }
   else if (u.s0) waste(0, u.s0, [...d.slice(0, u.i), 0], ang.slice(0, u.i / 2));
   for (const [i, c] of p.cuts.entries()) { if (kl?.cut === i || kr?.cut === i) continue; const t = p.to.map((v, i) => Math.abs(v[3] - c) < 1.5 ? i : -1).filter(i => i >= 0); put(x, x + c, {use: true, t}); x += c; }
   if (kr) { const a = u.s1 - run(kr), z = u.s1 + kr.b + kr.h; waste(x, a); put(a, z, hold(kr)); waste(z, L); return out; }
   const off = u.s1 - x, end = d.slice(u.i + 1);
   if (!end.length) waste(x, L);
-  else if (p.split ?? off >= S.minR) { waste(x, u.s1); waste(u.s1, L, [0, ...end], ang.slice(u.i / 2)); }
+  else if (p.split) { waste(x, u.s1); waste(u.s1, L, [0, ...end], ang.slice(u.i / 2)); }
   else waste(x, L, [Math.round(off), ...end], ang.slice(u.i / 2));
   return out;
 }
@@ -121,7 +124,6 @@ function giveBack(p) {
   for (const {w, n} of kinds(p)) {
     if (!marked(p, w) || backOf(p, w)) continue; let shape = scrapShape(w);
     if (!shape) { shape = freeName(); S.shapes[shape] = w.angs.slice(); S.sample[shape] = cutDims(w); S.names[shape] = 'From scrap'; syncShapes(); }
-    if (!p.ret) p.split = !wastes(p).some(w => w.bent && w.s0 > 0 && w.dims[0] > 0); // the cuts stay as they are from now on
     const id = 'R' + (++S.n), dims = cutDims(w); p.ret = [...rets(p), id]; g += p.bars * n;
     S.stock.push({id, code: s.code.replace(/ offcut$/, '') + ' offcut', dia: s.dia, shape, len: sum(dims), qty: p.bars * n, thread: false, dims, from: 'Reusable scrap', cycle: s.cycle + 1, parent: p.id});
   }
@@ -140,9 +142,18 @@ function markScrap(keys, on) {
   if (!on) for (const p of S.plan) dropBack(p, b => keys.includes(kindKey(stock(p.src), b.dims)));
 }
 // Projects from before the user decided: scrap that went back by itself is only kept where the plan already uses it.
-const oldReturns = () => S.plan.some(p => typeof p.ret === 'string');
+// split: the straight part and the bent end of the scrap were cut apart. Only kept where the plan already uses such a piece.
+const oldOp = 'Cut off bent end, cut straight leg', inUse = p => rets(p).some(id => usedBars(id));
+const oldPlan = () => S.plan.some(p => typeof p.ret === 'string' || (p.split !== undefined && !inUse(p)) || p.op.startsWith(oldOp));
 function tidyReturns() {
   let n = 0; for (const p of [...S.plan]) { if (typeof p.ret !== 'string') continue; const b = stock(p.ret); if (!b || !usedBars(b.id)) { n += b?.qty || 0; dropBack(p); continue; } p.ret = [b.id]; p.split = true; const w = wastes(p).find(w => cutDims(w).join() === b.dims.join()); if (w) S.good[scrapKey(p, w)] = 1; }
+  for (const p of S.plan) {
+    p.op = p.op.replace(oldOp, 'Cut from the straight leg'); if (p.split === undefined || inUse(p)) continue;
+    const was = kinds(p).filter(o => marked(p, o.w)).map(o => scrapKey(p, o.w)); delete p.split; const now = kinds(p).map(o => scrapKey(p, o.w));
+    if (was.some(k => !now.includes(k))) for (const o of kinds(p)) if (o.w.bent) S.good[scrapKey(p, o.w)] = 1;
+    syncBack(p); giveBack(p);
+  }
+  const live = new Set(S.plan.flatMap(p => kinds(p).map(o => scrapKey(p, o.w)))); for (const k in S.good) if (!live.has(k)) delete S.good[k];
   return n;
 }
 const label = (p, s) => s.use ? [...new Set(s.t.map(i => p.to[i][0]))].join(', ') : '';
@@ -199,7 +210,7 @@ function check(r, pool) {
     if (s.shape !== 'E' && s.dims.length === 1) { out.unknown = s.shape; continue; } // bent, but its legs are not known
     const {n, kept} = perBar(s, r), ends = (s.dims.length - 1) / 2;
     // Least waste first. A bend to make, or a bent end thrown away, counts as much as 150 mm of waste.
-    if (n) opts.push({x, n, waste: (s.len - n * r.len + 150 * Math.max(0, ends - kept) + 150 * (n * (ANG[r.shape] || []).length - kept)) / n, op: (s.shape === 'E' ? 'Cut' : 'Cut off bent end, cut straight leg') + (r.shape === 'E' ? (s.shape === 'E' ? ' only' : '') : ', then bend')});
+    if (n) opts.push({x, n, waste: (s.len - n * r.len + 150 * Math.max(0, ends - kept) + 150 * (n * (ANG[r.shape] || []).length - kept)) / n, op: (s.shape === 'E' ? 'Cut' : 'Cut from the straight leg') + (r.shape === 'E' ? (s.shape === 'E' ? ' only' : '') : ', then bend')});
     else if (u.len >= r.len * .96 && (!out.near || u.len > out.near.len)) out.near = {s, len: u.len, by: r.len - u.len, n: x.n};
   }
   opts.sort((a, b) => (a.waste + (a.rank || 0)) - (b.waste + (b.rank || 0)) || b.x.s.cycle - a.x.s.cycle);
@@ -269,7 +280,7 @@ function reshape(kind, k, v) {
   if (s) { Object.assign(s, {shape: v.shape, dims: v.dims, len: v.len}); }
   else {
     S.legs[k.code] = v.dims; S.needs.filter(n => needs.includes(n) || isBar(n, k.code, k.len)).forEach(n => { Object.assign(n, {shape: v.shape, dims: v.dims, len: v.len, hold: false}); first[n.id] = 2; });
-    if (inPlace) hit.forEach(p => { p.to.forEach(t => { if (isBar({code: t[0], len: t[3]}, k.code, k.len)) { t[4] = v.shape; t[3] = v.len; } }); const bent = p.to.some(t => t[4] !== 'E'), st = stock(p.src); p.asIs = false; p.op = st.shape === 'E' ? bent ? 'Cut, then bend' : segs(p).length > 1 ? 'Cut only' : 'Use as is' : 'Cut off bent end, cut straight leg' + (bent ? ', then bend' : ''); if (p.op === 'Use as is') p.asIs = true; if (st.shape !== 'E') redoHooks(p); });
+    if (inPlace) hit.forEach(p => { p.to.forEach(t => { if (isBar({code: t[0], len: t[3]}, k.code, k.len)) { t[4] = v.shape; t[3] = v.len; } }); const bent = p.to.some(t => t[4] !== 'E'), st = stock(p.src); p.asIs = false; p.op = st.shape === 'E' ? bent ? 'Cut, then bend' : segs(p).length > 1 ? 'Cut only' : 'Use as is' : 'Cut from the straight leg' + (bent ? ', then bend' : ''); if (p.op === 'Use as is') p.asIs = true; if (st.shape !== 'E') redoHooks(p); });
   }
   return '';
 }
@@ -335,8 +346,8 @@ function sequence(p) {
   const st = stock(p.src), sg = segs(p), f = v => Math.round(v).toLocaleString('en'), steps = [];
   steps.push({k: 'take', h: 'Take one bar', x: `${st.code}, D${st.dia}, ${f(st.len)} mm, ${kg(st.dia, st.len).toFixed(1)} kg. ${st.thread ? 'Threaded end.' : 'Plain ends.'}`});
   sg.slice(0, -1).forEach((s, i) => {
-    const n = sg[i + 1], last = i === sg.length - 2; let x = s.use ? `Gives ${label(p, s)}, ${f(s.len)} mm${s.hook ? ', with the existing hook' : ''}.` : s.bent ? `Removes the bent end, ${f(s.len)} mm.` : n.hook?.side === 'l' ? `Shortens the hook by ${f(s.len)} mm.` : s.s0 ? `Leaves ${f(s.len)} mm of straight bar.` : `Takes ${f(s.len)} mm off the end.`;
-    if (last) x += n.use ? ` The rest is ${label(p, n)}, ${f(n.len)} mm${n.hook ? ', with the existing hook' : ''}.` : s.hook?.side === 'r' ? ` This shortens the hook by ${f(n.len)} mm.` : n.bent ? ` The bent end, ${f(n.len)} mm, drops off.` : ` ${f(n.len)} mm is left over.`;
+    const n = sg[i + 1], last = i === sg.length - 2; let x = s.use ? `Gives ${label(p, s)}, ${f(s.len)} mm${s.hook ? ', with the existing hook' : ''}.` : s.bent ? `Takes off the bent end${s.dims.at(-1) > 0 ? ' with the unused length' : ''}, ${f(s.len)} mm in one piece.` : n.hook?.side === 'l' ? `Shortens the hook by ${f(s.len)} mm.` : s.s0 ? `Leaves ${f(s.len)} mm of straight bar.` : `Takes ${f(s.len)} mm off the end.`;
+    if (last) x += n.use ? ` The rest is ${label(p, n)}, ${f(n.len)} mm${n.hook ? ', with the existing hook' : ''}.` : s.hook?.side === 'r' ? ` This shortens the hook by ${f(n.len)} mm.` : n.bent ? ` The bent end${n.dims[0] > 0 ? ' with the unused length' : ''}, ${f(n.len)} mm, is left in one piece.` : ` ${f(n.len)} mm is left over.`;
     steps.push({k: 'cut', at: s.s1, h: `Cut at ${f(s.s1)} mm`, x});
   });
   const groups = [];

@@ -42,8 +42,8 @@ const cloud = {
     if (this.project && !(await this.settle())) throw Error('Your last change is not saved yet. Check your connection first.');
     const got = await this.fetch(id); if (this.recover) return; this.close(); this.project = this.projects.find(p => p.id === id); localStorage.setItem('rebar-project', id);
     this.take(got); this.ready = true; cur = selD = null; open.clear(); $('gate').hidden = true; $('main').hidden = $('nav').hidden = false; this.say(); render();
-    // Older projects: reusable scrap is now the user's choice, and a bar keeps a hook that can be used.
-    if (oldReturns() || S.plan.some(p => !rets(p).some(id => usedBars(id)) && keepHooks({...p, ret: undefined}))) { let n = 0, r = 0; change(() => { r = tidyReturns(); n = keepAll(); }); render(); if (r) toast(`You now decide which scrap is reusable. ${mm(r)} pieces that went back to surplus by themselves are on the Scrap page.`, 12000); else if (n) toast(`${mm(n)} surplus ${n === 1 ? 'bar now keeps its' : 'bars now keep their'} existing hook, so there is less to bend. Undo is on the Material flow page.`, 12000); }
+    // Older projects: reusable scrap is now the user's choice, scrap is left in one piece, and a bar keeps a hook that can be used.
+    if (oldPlan() || S.plan.some(p => !rets(p).some(id => usedBars(id)) && keepHooks({...p, ret: undefined}))) { let n = 0, r = 0; change(() => { r = tidyReturns(); n = keepAll(); }); render(); if (r) toast(`You now decide which scrap is reusable. ${mm(r)} pieces that went back to surplus by themselves are on the Scrap page.`, 12000); else if (n) toast(`${mm(n)} surplus ${n === 1 ? 'bar now keeps its' : 'bars now keep their'} existing hook, so there is less to bend. Undo is on the Material flow page.`, 12000); }
   },
   async fetch(id) { const {data, error} = await db.rpc('rebar_load_project', {p_id: id}); if (error) throw error; if (!data) throw Error('You no longer have access to this project.'); return data; },
   // Make a loaded project the current state.

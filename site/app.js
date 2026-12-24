@@ -39,7 +39,7 @@ function flow() {
   G.sort((a, b) => sort === 'd' ? a.s.dia - b.s.dia || b.w - a.w : sort === 'i' ? b.i - a.i : b.w - a.w || b.i - a.i);
   $('groups').innerHTML = G.slice(0, shown).map(({s, ps}) => {
     const n = left(s), all = open.has(s.id) || ps.length <= 4, list = all ? ps : ps.slice(0, 3);
-    const pats = list.map(p => `<div class="pat"><div class="box">${p.to.map((t, i) => { const g = p.asIs ? {d: s.dims, exact: true} : legs(t[4], t[3], s.dia, t[0]); return row({shape: t[4], dims: g.d, about: !g.exact, edit: `${p.id}:${i}`, dia: s.dia, len: t[3], qty: t[2], head: `<b>${esc(t[0])}</b>${esc(t[1])}${i ? '' : `<button class="sm" data-shop="${p.id}">${p.asIs ? 'View bar' : /bend/.test(p.op) && !/^Cut off bent end, cut straight leg$/.test(p.op) ? 'Cut and bend' : 'Cut'}</button>`}`}); }).join('')}</div>${wastes(p).length ? `<div class="box ws">${wastes(p).map(w => wasteRow(p, w, s)).join('')}</div>` : '<div class="box ws none"><div class="r">No waste</div></div>'}</div>`).join('');
+    const pats = list.map(p => `<div class="pat"><div class="box">${p.to.map((t, i) => { const g = p.asIs ? {d: s.dims, exact: true} : legs(t[4], t[3], s.dia, t[0]); return row({shape: t[4], dims: g.d, about: !g.exact, edit: `${p.id}:${i}`, dia: s.dia, len: t[3], qty: t[2], head: `<b>${esc(t[0])}</b>${esc(t[1])}${i ? '' : `<button class="sm" data-shop="${p.id}">${p.asIs ? 'View bar' : /bend/.test(p.op) ? 'Cut and bend' : 'Cut'}</button>`}`}); }).join('')}</div>${wastes(p).length ? `<div class="box ws">${wastes(p).map(w => wasteRow(p, w, s)).join('')}</div>` : '<div class="box ws none"><div class="r">No waste</div></div>'}</div>`).join('');
     const rest = !all ? `<div class="pat"><div class="box dash"><div class="r"><span>${ps.length - 3} more cutting patterns</span><button class="sm" data-open="${s.id}">Show all</button></div></div></div>` : '';
     const idle = n > 0 && !to && !fw ? `<div class="pat"><div class="box dash"><div class="r"><span>${mm(n)} ${n === 1 ? 'bar' : 'bars'} not used, ${wt(kg(s.dia, s.len, n))}</span><button class="sm" data-assign="${s.id}">Find a use</button></div></div></div>` : '';
     const head = `<b>${esc(s.code)}</b>${esc(s.from)}${s.cycle > 1 ? `, cycle ${s.cycle}` : ''}${s.mine && n === s.qty ? `<button class="sm" data-del="${s.id}">Delete</button>` : ''}`;
@@ -69,7 +69,7 @@ function workshop() {
   if (!window.THREE) { $('glMsg').textContent = 'The 3D view could not load. The cutting layout and bending schedule below still apply.'; return; }
   try {
     if (!shop) { shop = new Shop($('gl')); $('glMsg').hidden = true; shop.onTick = tick; shop.onFollow = v => $('follow').setAttribute('aria-pressed', v); }
-    if (workshop.sig !== JSON.stringify([p, S.legs, S.minR, S.good])) { workshop.sig = JSON.stringify([p, S.legs, S.minR, S.good]); shop.load(p); shop.setFollow(true); shop.playing = !calm; }
+    if (workshop.sig !== JSON.stringify([p, S.legs, S.good])) { workshop.sig = JSON.stringify([p, S.legs, S.good]); shop.load(p); shop.setFollow(true); shop.playing = !calm; }
     $('seek').max = shop.N; shop.size(); tick();
   } catch (e) { console.error(e); $('glMsg').hidden = false; $('glMsg').textContent = 'This browser cannot show the 3D view. The cutting layout and bending schedule below still apply.'; }
 }
@@ -185,7 +185,7 @@ function stats() {
   $('cBand').innerHTML = `<div class="legend"><span><i class="k u2"></i>Marked reusable</span><span><i class="k u3"></i>Not marked</span></div>` + B.map(([l, v]) => `<div class="br"><span>${l}</span><span class="b">${[['ret', 'u2', 'marked reusable'], ['scr', 'u3', 'not marked']].filter(c => v[c[0]]).map(c => `<i class="${c[1]}" style="width:${v[c[0]] / bm * 100}%" data-tip="${l}: ${wt(v[c[0]])} ${c[2]}, ${mm(v.n)} pieces in this band"></i>`).join('')}</span><span>${v.n ? wt(v.ret + v.scr) : 'none'}</span></div>`).join('');
   $('cyc').innerHTML = '<tr><th>Cycle</th><th>Surplus in</th><th>Utilized</th><th>Reusable scrap</th><th>Other scrap</th><th>Not used</th></tr>' + Object.entries(T.cyc).map(([c, v]) => `<tr><td>${c === '1' ? '1, original surplus' : c + ', reusable scrap'}</td>${['sur', 'use', 'ret', 'scr', 'idle'].map(k => `<td>${wt(v[k])}</td>`).join('')}</tr>`).join('');
   $('idle').innerHTML = '<tr><th>Bar</th><th>Dia</th><th>Length, mm</th><th>Bars</th><th>Weight</th><th></th></tr>' + S.stock.filter(s => !s.parent).map(s => [s, left(s), kg(s.dia, s.len, left(s))]).filter(x => x[1] > 0).sort((a, b) => b[2] - a[2]).slice(0, 8).map(([s, n, w]) => `<tr><td>${esc(s.code)}</td><td>${s.dia}</td><td>${mm(s.len)}</td><td>${mm(n)}</td><td>${wt(w)}</td><td><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
-  for (const [i, k] of [['price', 'price'], ['scrapP', 'scrapP'], ['minR', 'minR']]) { $(i).value = S[k]; $(i).onchange = e => { const v = +e.target.value; if (v > 0) commit(() => { S[k] = v; }); }; }
+  for (const [i, k] of [['price', 'price'], ['scrapP', 'scrapP']]) { $(i).value = S[k]; $(i).onchange = e => { const v = +e.target.value; if (v > 0) commit(() => { S[k] = v; }); }; }
 }
 
 /* ---------- entry forms ---------- */
