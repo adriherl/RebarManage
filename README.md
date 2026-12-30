@@ -1,6 +1,6 @@
 # RebarManage
 
-A website that matches surplus rebar to future shop drawings and keeps waste low. Upload the surplus and the future plan, and the site matches them, works out the waste and its shape, sends the scrap you mark as reusable back to surplus, and shows the cutting and bending steps in 3D.
+A website that matches surplus rebar to future shop drawings and keeps waste low. Upload the surplus and the future plan, and the site matches them, works out the waste and its shape, sends the scrap you mark as reusable back to surplus, shows the cutting and bending steps in 3D, and exports the material flow, the unused surplus and the scrap to Excel.
 
 It is a plain HTML, CSS and JavaScript site on Vercel. Supabase holds the data, sign-in and shop drawing files.
 

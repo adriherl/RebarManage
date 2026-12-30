@@ -22,6 +22,17 @@ function wasteRow(p, w, st, live = true) {
   const head = `<span class="tag"><i class="${re ? 'u2' : 'u3'}"></i>${used ? 'Scrap, used again' : re ? 'Scrap, reusable' : w.bent ? 'Scrap, bent end' : 'Scrap'}</span>` + (live && !used ? `<button class="sm" data-mark="${esc(scrapKey(p, w))}">${re ? 'Not reusable' : 'Mark reusable'}</button>` : '');
   return row({shape: scrapShape(w), angs: w.angs, dims: cutDims(w), dia: st.dia, len: w.len, qty: p.bars, head});
 }
+// Surplus rows that match the filters, each with its patterns.
+function flowList() {
+  const q = $('q').value.trim().toLowerCase(), from = $('fFrom').value, to = $('fTo').value, dia = $('fDia').value, fw = $('fWaste').value, sort = $('fSort').value;
+  const G = S.stock.filter(s => (!from || s.from === from) && (!dia || s.dia == dia)).map(s => {
+    let ps = S.plan.filter(p => p.src === s.id && (!to || p.to.some(t => t[1] === to)) && (!fw || wastes(p).some(w => (fw === 'r') === marked(p, w))));
+    if (q && !s.code.toLowerCase().includes(q)) { ps = ps.filter(p => p.to.some(t => t[0].toLowerCase().includes(q))); if (!ps.length) return null; }
+    if ((to || fw) && !ps.length) return null;
+    return {s, ps, w: sum(ps.map(p => kg(s.dia, s.len, p.bars))), i: kg(s.dia, s.len, left(s))};
+  }).filter(Boolean);
+  return G.sort((a, b) => sort === 'd' ? a.s.dia - b.s.dia || b.w - a.w : sort === 'i' ? b.i - a.i : b.w - a.w || b.i - a.i);
+}
 function flow() {
   const T = totals(), seg = [['u1', 'Utilized', T.use], ['u3', 'Scrap', T.scr], ['u4', 'Not used yet', T.idle]];
   $('balance').innerHTML = `<div class="stackb"${T.sur ? '' : ' hidden'}>${seg.map(s => `<i class="${s[0]}" style="flex:${Math.max(s[2], 1)} 1 0" data-tip="${s[1]}: ${ton(s[2])}"></i>`).join('')}</div><div class="keys"><div><b>${ton(T.sur)}</b>Surplus received</div>${seg.map(s => `<div><b>${ton(s[2])}</b><i class="k ${s[0]}"></i>${s[0] === 'u3' ? `<a href="#scrap">${s[1]}</a>` : s[1]}</div>`).join('')}</div>`;
@@ -29,14 +40,7 @@ function flow() {
   keep('fFrom', [['', 'All sources'], ...[...new Set(S.stock.map(s => s.from))].map(x => [x, x])]);
   keep('fTo', [['', 'All shop drawings'], ...S.drawings.map(d => [d.title, (d.no ? d.no + ', ' : '') + d.title])]);
   keep('fDia', [['', 'All'], ...[...new Set(S.stock.map(s => s.dia))].sort((a, b) => a - b).map(d => [d, 'D' + d])]);
-  const q = $('q').value.trim().toLowerCase(), from = $('fFrom').value, to = $('fTo').value, dia = $('fDia').value, fw = $('fWaste').value, sort = $('fSort').value;
-  let G = S.stock.filter(s => (!from || s.from === from) && (!dia || s.dia == dia)).map(s => {
-    let ps = S.plan.filter(p => p.src === s.id && (!to || p.to.some(t => t[1] === to)) && (!fw || wastes(p).some(w => (fw === 'r') === marked(p, w))));
-    if (q && !s.code.toLowerCase().includes(q)) { ps = ps.filter(p => p.to.some(t => t[0].toLowerCase().includes(q))); if (!ps.length) return null; }
-    if ((to || fw) && !ps.length) return null;
-    return {s, ps, w: sum(ps.map(p => kg(s.dia, s.len, p.bars))), i: kg(s.dia, s.len, left(s))};
-  }).filter(Boolean);
-  G.sort((a, b) => sort === 'd' ? a.s.dia - b.s.dia || b.w - a.w : sort === 'i' ? b.i - a.i : b.w - a.w || b.i - a.i);
+  const G = flowList(), to = $('fTo').value, fw = $('fWaste').value;
   $('groups').innerHTML = G.slice(0, shown).map(({s, ps}) => {
     const n = left(s), all = open.has(s.id) || ps.length <= 4, list = all ? ps : ps.slice(0, 3);
     const pats = list.map(p => `<div class="pat"><div class="box">${p.to.map((t, i) => { const g = p.asIs ? {d: s.dims, exact: true} : legs(t[4], t[3], s.dia, t[0]); return row({shape: t[4], dims: g.d, about: !g.exact, edit: `${p.id}:${i}`, dia: s.dia, len: t[3], qty: t[2], head: `<b>${esc(t[0])}</b>${esc(t[1])}${i ? '' : `<button class="sm" data-shop="${p.id}">${p.asIs ? 'View bar' : /bend/.test(p.op) ? 'Cut and bend' : 'Cut'}</button>`}`}); }).join('')}</div>${wastes(p).length ? `<div class="box ws">${wastes(p).map(w => wasteRow(p, w, s)).join('')}</div>` : '<div class="box ws none"><div class="r">No waste</div></div>'}</div>`).join('');
@@ -46,7 +50,7 @@ function flow() {
     return `<div class="grp"><div><div class="box st">${row({shape: s.shape, dims: s.dims, dia: s.dia, len: s.len, qty: s.qty, head, edit: s.parent ? '' : s.id})}<div class="meter" data-tip="${mm(s.qty - n)} of ${mm(s.qty)} bars used"><i style="width:${(1 - n / s.qty) * 100}%"></i></div></div></div><div class="pats">${pats + rest + idle}</div></div>`;
   }).join('') || `<p class="empty">${S.stock.length ? 'No bars match these filters.' : 'No surplus yet. Upload it in box 1.'}</p>`;
   $('more').hidden = G.length <= shown; $('more').textContent = `Show more (${G.length - Math.min(shown, G.length)} left)`;
-  needsView(); $('undo').disabled = !past.length;
+  needsView(); $('undo').disabled = !past.length; $('xFlow').disabled = !G.length && !needList().length;
 }
 /* ---------- workshop ---------- */
 function workshop() {
@@ -144,7 +148,7 @@ function scrap() {
     const uses = o.used.flatMap(p => p.to.map(t => `<span class="use">${glyph(t[4], legs(t[4], t[3], o.dia, t[0]).d)}<span>${mm(t[2])} pcs ${esc(t[0])}, ${esc(t[1])}</span></span>`)), bent = o.dims.length > 1, name = bent ? (nameOf(o.shape) || 'Bent').replace(/ \(.*\)$/, '') : 'Straight', free = o.back.filter(b => left(b) > 0);
     return `<tr><td class="l"><label class="mk"><input type="checkbox" data-i="${i}"${o.good ? ' checked' : ''} aria-label="${esc(`${o.src.code}, ${mm(o.len)} mm, reusable`)}"></label></td><td class="l"><b>${esc(o.src.code)}</b><br><span class="ok">${esc(o.src.from)}, ${mm(o.src.len)} mm bar</span></td><td class="l"><span class="use">${glyph(o.shape, o.dims, o.w.angs)}<span>${esc(name)}</span></span></td><td>${o.dia}</td><td><b>${mm(o.len)}</b>${bent ? `<br><span class="ok">${mm(straight(o))} straight</span>` : ''}</td><td>${o.free < o.qty ? `${mm(o.free)} of ${mm(o.qty)}` : mm(o.qty)}</td><td>${wt(w(o, o.free))}</td><td class="l">${uses.join('') || '<span class="ok">Not used</span>'}</td><td class="l"><span class="acts">${free.length ? `<button class="sm" data-assign="${free.map(b => b.id)}">Find a use</button>` : ''}<button class="sm" data-shop="${o.p.id}">See how it is cut</button></span></td></tr>`; }).join('');
   $('rT').hidden = !L.length; $('rNone').hidden = !!L.length; $('rNone').textContent = all.length ? 'No scrap matches these filters.' : 'No scrap yet. It appears here once surplus is matched to a plan.';
-  $('rAll').disabled = !L.some(o => !o.good); $('rNo').disabled = !L.some(o => o.good && o.free === o.qty); $('undo3').disabled = !past.length;
+  $('rAll').disabled = !L.some(o => !o.good); $('rNo').disabled = !L.some(o => o.good && o.free === o.qty); $('undo3').disabled = !past.length; $('xScrap').disabled = !L.length;
 }
 ['rShow', 'rDia', 'rShp', 'rMin', 'rSort'].forEach(i => $(i).oninput = scrap);
 // Marked scrap goes into surplus and is matched to the open plan at once. Scrap that a pattern uses stays marked.
@@ -157,11 +161,15 @@ $('rT').addEventListener('change', e => { const o = scrapL[e.target.dataset.i]; 
 $('rAll').onclick = () => setMarks(scrapL, true); $('rNo').onclick = () => setMarks(scrapL.filter(o => o.free === o.qty), false); $('undo3').onclick = () => $('undo').onclick();
 
 /* ---------- not used yet ---------- */
+function unusedList(all = idleBars()) {
+  const dia = $('nDia').value, src = $('nSrc').value, min = +$('nMin').value || 0, sort = $('nSort').value;
+  return all.filter(x => (!dia || x.s.dia == dia) && (!src || x.s.from === src) && x.len >= min).sort((a, b) => sort === 'l' ? b.len - a.len : sort === 'd' ? a.s.dia - b.s.dia || b.len - a.len : b.w - a.w);
+}
 function unused() {
-  const all = idleBars(), dia = $('nDia').value, src = $('nSrc').value, min = +$('nMin').value || 0, sort = $('nSort').value, off = scraps().filter(o => o.good && o.free);
+  const all = idleBars(), dia = $('nDia').value, src = $('nSrc').value, off = scraps().filter(o => o.good && o.free);
   $('nDia').innerHTML = opt('', 'All') + [...new Set(all.map(x => x.s.dia))].sort((a, b) => a - b).map(d => opt(d, 'D' + d, String(d) === dia)).join('');
   $('nSrc').innerHTML = opt('', 'All sources') + [...new Set(all.map(x => x.s.from))].map(f => opt(f, f, f === src)).join('');
-  const L = all.filter(x => (!dia || x.s.dia == dia) && (!src || x.s.from === src) && x.len >= min).sort((a, b) => sort === 'l' ? b.len - a.len : sort === 'd' ? a.s.dia - b.s.dia || b.len - a.len : b.w - a.w);
+  const L = unusedList(all); $('xNone').disabled = !L.length;
   $('nSum').innerHTML = `<div><b>${mm(sum(all.map(x => x.n)))}</b>surplus bars not used, ${wt(sum(all.map(x => x.w)))}</div><div><b>${mm(sum(off.map(o => o.free)))}</b>pieces of scrap marked reusable, ${wt(sum(off.map(o => kg(o.dia, o.len, o.free))))}<br><a href="#scrap">See Scrap</a></div>`; $('nSum').hidden = !S.stock.length;
   $('nT').innerHTML = '<tr><th>Bar</th><th class="l">Shape</th><th>Dia</th><th>Length, mm</th><th>Not used pcs</th><th>Weight</th><th class="l">Why it has no use yet</th><th class="l">Next step</th></tr>' + L.map(({s, n, w, len, why}) => `<tr><td><b>${esc(s.code)}</b><br><span class="ok">${esc(s.from)}</span></td><td class="l">${glyph(s.shape, s.dims)}</td><td>${s.dia}</td><td><b>${mm(s.len)}</b>${s.dims.length > 1 ? `<br><span class="ok">${mm(len)} straight</span>` : ''}</td><td>${mm(n)} of ${mm(s.qty)}</td><td>${wt(w)}</td><td class="l">${esc(why)}</td><td class="l"><button class="sm" data-assign="${s.id}">Find a use</button></td></tr>`).join('');
   $('nT').hidden = !L.length; $('nNone').hidden = !!L.length; $('nNone').textContent = all.length ? 'No bars match these filters.' : S.stock.length ? 'All surplus bars have a use.' : 'No surplus yet. Upload it on the Material flow page.';
@@ -455,8 +463,9 @@ function logView() {
   $('auto').checked = S.auto; $('busy').hidden = !st.busy; $('busy').textContent = st.busy || '';
   $('log').innerHTML = S.log.slice(0, 4).map((l, i) => `<li><span class="tag"><i class="${l.ok ? 'u2' : 'u3'}"></i>${esc(l.kind)}</span><div><b>${esc(l.name)}</b> <span class="ok">${esc(l.at)}</span><br>${esc(l.text)}${i === 0 && l.swap && st.last?.name === l.name ? ` <button class="lnk" data-swap="${l.swap}">${l.swap === 'needed' ? 'This is the future plan, not surplus' : 'This is surplus, not the future plan'}</button>` : ''}</div></li>`).join('');
 }
+function needList(f = $('fTo').value) { return S.needs.map(n => ({n, q: openQty(n)})).filter(x => x.q > 0 && (!f || x.n.el === f)).map(x => ({...x, w: kg(x.n.dia, x.n.len, x.q)})).sort((a, b) => b.w - a.w); }
 function needsView() {
-  logView(); const L = S.needs.map(n => ({n, q: openQty(n)})).filter(x => x.q > 0).map(x => ({...x, w: kg(x.n.dia, x.n.len, x.q)})).sort((a, b) => b.w - a.w), f = $('fTo').value, M = f ? L.filter(x => x.n.el === f) : L;
+  logView(); const L = needList(''), M = needList();
   $('needS').textContent = `Still to order new: ${mm(M.length)} bar types, ${wt(sum(M.map(x => x.w)))}`; $('needBox').hidden = !L.length;
   $('needT').innerHTML = '<tr><th>Bar</th><th class="l">Shape</th><th class="l">Shop drawing</th><th>Dia</th><th>Length, mm</th><th>Pcs</th><th>Weight</th><th class="l">Why surplus cannot be used</th></tr>' + M.slice(0, 150).map(({n, q, w}) => `<tr><td>${esc(n.code)}</td><td class="l"><button class="gb" data-shape="need:${n.id}" aria-label="Change shape of ${esc(n.code)}" data-tip="Change shape">${glyph(n.shape, n.dims || legs(n.shape, n.len, n.dia, n.code).d)}</button></td><td class="l">${esc(n.el)}</td><td>${n.dia}</td><td>${mm(n.len)}</td><td>${mm(q)}</td><td>${wt(w)}</td><td class="l">${n.hold ? `Removed from the plan by hand. <button class="lnk" data-retry="${n.id}">Plan it again</button>` : esc(n.why) + (n.near ? ' ' + esc(n.near) : '')}</td></tr>`).join('') + (M.length > 150 ? `<tr><td colspan="8" class="l">and ${mm(M.length - 150)} more. Pick a shop drawing above to narrow the list.</td></tr>` : '');
 }
@@ -469,7 +478,8 @@ const clearAll = () => ask(`<h2>Clear all bars and drawings?</h2><p>This removes
 /* ---------- events and routing ---------- */
 addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, P = id => S.plan.find(p => p.id === id);
-  if (d.mark) { const o = scraps().find(o => o.key === d.mark); if (o) setMarks([o], !o.good); }
+  if (d.export) exportPage(b);
+  else if (d.mark) { const o = scraps().find(o => o.key === d.mark); if (o) setMarks([o], !o.good); }
   else if (d.shop) { cur = d.shop; location.hash = 'workshop'; }
   else if (d.open) { open.add(d.open); flow(); }
   else if (d.assign) addUse('one', d.assign);

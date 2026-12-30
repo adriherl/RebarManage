@@ -6,7 +6,7 @@ if (/^sb_secret_/.test(key) || (key.split('.')[1] && JSON.parse(Buffer.from(key.
 if (!url || !key) console.warn('Supabase settings are missing. The site will show a setup message.');
 rmSync('dist', {recursive: true, force: true}); cpSync('site', 'dist', {recursive: true}); mkdirSync('dist/vendor/fonts', {recursive: true});
 writeFileSync('dist/config.js', `window.CONFIG = ${JSON.stringify({url, key})};\n`);
-const lib = {'supabase.js': '@supabase/supabase-js/dist/umd/supabase.js', 'three.min.js': 'three/build/three.min.js', 'OrbitControls.js': 'three/examples/js/controls/OrbitControls.js', 'pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'xlsx.full.min.js': 'xlsx/dist/xlsx.full.min.js'};
+const lib = {'supabase.js': '@supabase/supabase-js/dist/umd/supabase.js', 'three.min.js': 'three/build/three.min.js', 'OrbitControls.js': 'three/examples/js/controls/OrbitControls.js', 'pdf.min.js': 'pdfjs-dist/build/pdf.min.js', 'pdf.worker.min.js': 'pdfjs-dist/build/pdf.worker.min.js', 'xlsx.full.min.js': 'xlsx/dist/xlsx.full.min.js', 'exceljs.min.js': 'exceljs/dist/exceljs.min.js'};
 for (const [to, from] of Object.entries(lib)) cpSync(`node_modules/${from}`, `dist/vendor/${to}`);
 let css = '';
 for (const w of [400, 500, 600]) { const f = `ibm-plex-sans-latin-${w}-normal.woff2`; cpSync(`node_modules/@fontsource/ibm-plex-sans/files/${f}`, `dist/vendor/fonts/${f}`); css += `@font-face{font-family:"IBM Plex Sans";font-weight:${w};font-display:swap;src:url(fonts/${f}) format("woff2")}\n`; }

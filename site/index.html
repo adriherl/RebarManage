@@ -26,7 +26,7 @@
 <main id="main" hidden>
 <section id="v-flow" class="wrap view">
   <div class="head"><h1>Material flow</h1>
-    <div class="acts"><button id="undo" disabled>Undo</button><button id="addStock">Add surplus</button><button id="addUse">Add utilization</button></div></div>
+    <div class="acts"><button id="undo" disabled>Undo</button><button id="xFlow" data-export="flow">Export to Excel</button><button id="addStock">Add surplus</button><button id="addUse">Add utilization</button></div></div>
   <div class="ups">
     <div class="drop" data-as="surplus"><b>1. Surplus</b><span>Drop the order sheet of the bars you already have (Excel or PDF bar list).</span><button data-pick="surplus" class="pri">Upload surplus</button></div>
     <div class="drop" data-as="needed"><b>2. Future rebar plan</b><span>Drop the bars you will need next: an order sheet in Excel, or a shop drawing PDF with its bar list.</span><button data-pick="needed" class="pri">Upload future plan</button></div>
@@ -53,7 +53,7 @@
 </section>
 
 <section id="v-unused" class="wrap view" hidden>
-  <div class="head"><h1>Not used yet</h1></div>
+  <div class="head"><h1>Not used yet</h1><div class="acts"><button id="xNone" data-export="unused">Export to Excel</button></div></div>
   <p class="lead">Surplus bars that no shop drawing uses so far. Upload a new future plan to match them, or find a use for one bar here.</p>
   <div id="nSum" class="sums"></div>
   <div class="tools">
@@ -66,7 +66,7 @@
 </section>
 
 <section id="v-scrap" class="wrap view" hidden>
-  <div class="head"><h1>Scrap</h1><div class="acts"><button id="undo3">Undo</button></div></div>
+  <div class="head"><h1>Scrap</h1><div class="acts"><button id="undo3">Undo</button><button id="xScrap" data-export="scrap">Export to Excel</button></div></div>
   <p class="lead">Everything left over from cutting, with its shape. Bars that are planned but not cut yet are included. Tick what is reusable: it goes back into surplus and is matched to the plan. The rest stays scrap.</p>
   <div id="rSum" class="sums"></div>
   <div class="tools">
@@ -150,6 +150,7 @@
 <script src="shop3d.js"></script>
 <script src="cloud.js"></script>
 <script src="project.js"></script>
+<script src="export.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
